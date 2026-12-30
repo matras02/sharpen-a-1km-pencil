@@ -1,0 +1,110 @@
+Sharpen-Visuals.rbxlx | Studio | local Play / Client
+SHA-256 1CDCC4F928BCE9A7A6138C6D6478001796D36CA9DF8270DEFA0E85DF7220E48B
+pc = Desktop (Automatic)
+galaxy = Samsung Galaxy A06 (800x360 preset, Level01)
+iphone = iPhone 17 Pro (874x402 preset, Level21)
+Device Simulator, LandscapeLeft, no memory emulation. Desktop hardware throughout.
+Scene counts are individual samples, not peaks. Camera positions can differ.
+Console returns from separate runs follow, grouped by profile.
+
+[pcScene]
+DrawingDesk: 1298 parts, 15 solid, 720 CastShadow, 4 local lights
+sell: 142 parts, 2 solid, 63 CastShadow, 0 local lights
+shop: 95 parts, 2 solid, 40 CastShadow, 0 local lights
+Current frame excl. Shadows: 18494 triangles, 18 draw calls
+2278, 1124 false Enum.PreferredInput.KeyboardAndMouse Enum.QualityLevel.Automatic
+
+[carts]
+Client 2278, 1124 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 60 strokes 0 removed 0 piles 0 loose 0 bag 0 sold 0 gold 0 coins 0 blade 0 done false progress 0.000% sections 0 of 10
+PASS cart approach rays 40
+
+[pcWalk]
+Leg 1: x=103.18 y=3.31 z=8.60
+Leg 2: x=103.96 y=3.31 z=-7.72
+Leg 3: x=-12.23 y=3.31 z=-8.59
+Leg 4: x=-12.98 y=3.31 z=21.29
+Leg 5: x=1.65 y=3.31 z=21.99
+Leg 6: x=1.98 y=3.31 z=9.38
+6/6 legs, 290.8 studs. 1167 frames, 19.45s, 60.0 FPS, p95 17.99 ms, worst 19.13 ms
+PASS full circuit
+
+[pcLoop]
+Client 2278, 1124 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 84 strokes 0 removed 0 piles 0 loose 0 bag 0 sold 0 gold 0 coins 0 blade 0 done false progress 0.000% sections 0 of 10
+Rendered tip x=0.0000, body end x=78.85, 5473 vertices verified
+Repeated strokes: n=1281, 21.38s, 59.9 FPS, p95 18.7 ms, worst 53.6 ms
+Rendered tip x=0.0000, body end x=78.85, 5473 vertices verified
+PASS stroke yields, material types, no automatic collection
+t 105 strokes 54 removed 580 piles 4 loose 580 bag 0 sold 0 gold 0 coins 0 blade 0 done false progress 4.250% sections 0 of 10
+Accumulated shavings: n=91, 1.52s, 60.0 FPS, p95 18.2 ms, worst 25.4 ms
+PASS manual collection, full bag refusal, overflow preserved
+t 111 strokes 54 removed 580 piles 1 loose 4 bag 576 sold 0 gold 0 coins 0 blade 0 done false progress 4.250% sections 0 of 10
+Wood 440 x 1
+Paint 0 x 2
+Graphite 136 x 4
+Gold 0 x 90
+PASS sale 984 and repeated sale
+t 111 strokes 54 removed 580 piles 1 loose 4 bag 0 sold 576 gold 0 coins 984 blade 0 done false progress 4.250% sections 0 of 10
+PASS workshop reached
+PASS insufficient funds
+PASS first upgrade 780 and stale purchase
+t 113 strokes 54 removed 580 piles 1 loose 4 bag 0 sold 576 gold 0 coins 204 blade 1 done false progress 4.250% sections 0 of 10
+
+[galaxyScene]
+DrawingDesk: 1298 parts, 15 solid, 720 CastShadow, 4 local lights
+sell: 142 parts, 2 solid, 63 CastShadow, 0 local lights
+shop: 95 parts, 2 solid, 40 CastShadow, 0 local lights
+Current frame excl. Shadows: 82730 triangles, 39 draw calls
+705, 338 true Enum.PreferredInput.Touch Enum.QualityLevel.Level01
+
+[galaxyWalk]
+Leg 1: x=103.18 y=3.31 z=8.60
+Leg 2: x=103.97 y=3.31 z=-7.78
+Leg 3: x=-12.17 y=3.31 z=-8.59
+Leg 4: x=-12.98 y=3.31 z=21.29
+Leg 5: x=1.15 y=3.31 z=21.97
+Leg 6: x=1.96 y=3.31 z=9.35
+6/6 legs, 290.3 studs. 1164 frames, 19.40s, 60.0 FPS, p95 18.33 ms, worst 34.74 ms
+PASS full circuit
+
+[galaxySwipes]
+{"1":"Enum.PreferredInput.Touch","4":"245 frames, 4.08s, 60.0 FPS, p95 17.99 ms worst 20.44 ms","3":"72, 0.5099999904632568, -8","2":{"1":{"1":1,"3":5,"2":"cut","5":-1,"4":10},"3":{"1":3,"3":12,"2":"cut","5":-1,"4":10},"2":{"1":2,"3":12,"2":"cut","5":-1,"4":10},"5":{"1":5,"3":12,"2":"cut","5":-1,"4":10},"4":{"1":4,"3":12,"2":"cut","5":-1,"4":10}}}
+
+[galaxy_pile_log]
+sync: 53 loose 0 in bag 0 sold 0 coins
+collected: 0 loose 53 in bag 0 sold 0 coins
+overlay=false
+
+[galaxy_sell_log]
+sync: 0 loose 53 in bag 0 sold 0 coins
+sold: 0 loose 0 in bag 53 sold 58 coins
+overlay=false
+
+[galaxy_shop_log]
+sync: 0 loose 0 in bag 53 sold 58 coins
+shop: 0 loose 0 in bag 53 sold 58 coins
+overlay=true
+
+[iphoneScene]
+DrawingDesk: 1298 parts, 15 solid, 720 CastShadow, 4 local lights
+sell: 142 parts, 2 solid, 63 CastShadow, 0 local lights
+shop: 95 parts, 2 solid, 40 CastShadow, 0 local lights
+Current frame excl. Shadows: 83390 triangles, 39 draw calls
+750, 381 true Enum.PreferredInput.Touch Enum.QualityLevel.Level21
+
+[iphoneWalk]
+Leg 1: x=103.18 y=3.31 z=8.60
+Leg 2: x=103.97 y=3.31 z=-7.78
+Leg 3: x=-12.17 y=3.31 z=-8.59
+Leg 4: x=-12.98 y=3.31 z=21.29
+Leg 5: x=1.15 y=3.31 z=21.97
+Leg 6: x=1.96 y=3.31 z=9.35
+6/6 legs, 290.3 studs. 1164 frames, 19.40s, 60.0 FPS, p95 18.40 ms, worst 21.71 ms
+PASS full circuit
+
+[iphoneSwipes]
+{"1":"Enum.PreferredInput.Touch","4":"245 frames, 4.08s, 60.0 FPS, p95 18.25 ms worst 19.71 ms","3":"72, 0.5099999904632568, -8","2":{"1":{"1":1,"3":5,"2":"cut","5":-1,"4":10},"3":{"1":3,"3":12,"2":"cut","5":-1,"4":10},"2":{"1":2,"3":12,"2":"cut","5":-1,"4":10},"5":{"1":5,"3":12,"2":"cut","5":-1,"4":10},"4":{"1":4,"3":12,"2":"cut","5":-1,"4":10}}}
+
+[reverse]
+{"1":"sell center 67, 3.7100000381469727, -12 solids 2","2":"shop center 57, 3.7100000381469727, -13 solids 2"}
