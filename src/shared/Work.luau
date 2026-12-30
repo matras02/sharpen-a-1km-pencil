@@ -24,12 +24,12 @@ end
 function Work.pilePoint(side,hit)
 	return V(math.max(2,hit.X),.38,if side<0 then -8 else 8.5)
 end
-function Work.valid(origin,dir,g)
-	local h=Surface.hit(g,origin,dir)
+function Work.valid(origin,dir,g,blade,width)
+	local h=Surface.hit(g,origin,dir,blade,width,false)
 	if h and h.kind=="cut" then return h end
 end
 function Work.target(origin,dir,g,piles,s)
-	local h=Surface.hit(g,origin,dir)
+	local h=Surface.hit(g,origin,dir,B.effect(s,"Blade"),B.effect(s,"Width"))
 	local best,rank = nil, math.huge
 	local function consider(kind,id,point,r,reach)
 		local offset = point-origin

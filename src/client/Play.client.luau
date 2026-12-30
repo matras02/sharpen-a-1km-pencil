@@ -155,7 +155,7 @@ core.Reply.OnClientEvent:Connect(function(s,list,code,n,fx,patch)
 	if code=="shop" then hud:openShop()
 	elseif code~="spawn" and code~="sync" then
 		feedback(code)
-		if fx and fx.collapse then hud:notify("collapse",fx.section) else hud:notify(code,n) end
+		if fx and fx.collapse then hud:notify("collapse",fx.collapse.section or fx.section) else hud:notify(code,n) end
 	end
 end)
 input.InputBegan:Connect(function(i,handled)
@@ -195,7 +195,8 @@ run:BindToRenderStep("Pencil.Contact",Enum.RenderPriority.Camera.Value+2,functio
 		send("sync")
 	end
 	local progress=if hold then math.clamp(hold.dx/B.effect(state,"Speed"),-1,1) else 0
-	hud:target(focus.kind,math.abs(progress),focus.material,focus.section,focus.depth)
+	pencil:guide(focus,not modal and not state.done)
+	hud:target(focus.kind,math.abs(progress),focus.material,focus.section,focus.depth,focus.edgeHidden)
 	chips:target(if focus.kind=="pile" and not modal then focus.id else nil)
 	chips:step(dt)
 	plane:step(dt,cam,focus,hold~=nil,progress*1.1,not modal and not state.done,B.effect(state,"Width"),head.AssemblyLinearVelocity.Magnitude)

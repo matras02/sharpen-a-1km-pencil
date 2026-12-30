@@ -31,9 +31,13 @@ return function(B)
 		end
 		state.removed+=amount
 		state.strokes+=1
-		state.sections[k]=result.percent
+		-- One physical pass can cross a shared section edge. Award its
+		-- shavings once, but advance every affected section exactly once.
+		for index,pct in pairs(result.sections or {[k]=result.percent}) do
+			if state.sections[index]<100 and pct==100 then state.finished+=1 end
+			state.sections[index]=math.max(state.sections[index],pct)
+		end
 		state.active=k
-		if result.percent==100 then state.finished+=1 end
 		state.done=state.finished==B.count
 		local total=0
 		for _,pct in ipairs(state.sections) do total+=pct end

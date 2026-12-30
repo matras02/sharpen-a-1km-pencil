@@ -88,7 +88,7 @@ local function accept(p,verb,a,b,c,d)
 	if verb=="begin" then
 		run.stroke=nil
 		if run.shop or c~=s.strokes then return end
-		local hit=W.valid(a,b,grid)
+		local hit=W.valid(a,b,grid,B.effect(s,"Blade"),B.effect(s,"Width"))
 		if hit then run.stroke={t=now,start=hit.point,section=hit.section,dir=b} end
 	elseif verb=="cut" then
 		local active=run.stroke
@@ -97,7 +97,7 @@ local function accept(p,verb,a,b,c,d)
 		local min=B.effect(s,"Speed")
 		if not (math.abs(d.X)>=min-1 and math.abs(d.X)<=min*2.5 and math.abs(d.Y)<min) then return end
 		local time=now-active.t
-		local hit=W.valid(a,b,grid)
+		local hit=W.valid(a,b,grid,B.effect(s,"Blade"),B.effect(s,"Width"))
 		if not hit or hit.section~=active.section or (active.start-hit.point).Magnitude>3.8 or active.dir:Dot(b)<0.88 then return end
 		local point=hit.point
 		if time<0.045 or time>8 or now-run.lastCut<B.cooldown(s)*0.88 then return end
@@ -107,9 +107,11 @@ local function accept(p,verb,a,b,c,d)
 		local before=s.removed
 		s.side=if a.Z<0 then -1 else 1
 		local yield=L.cut(s,random:NextNumber(),result)
+		local collapseList={}
+		for _,c in pairs(result.collapses) do table.insert(collapseList,c) end
 		local pos=Piles.add(run.piles,s.strokes,W.pilePoint(s.side,point),yield,W.maxPiles)
 		send(p,run,if yield.Gold>0 then "gold" else "cut",s.removed-before,
-			{point=point,deposit=pos,counts=yield,sign=math.sign(d.X),patch=result.patch,collapse=result.collapse,section=hit.section})
+			{point=point,deposit=pos,counts=yield,sign=math.sign(d.X),patch=result.patch,collapse=result.collapse,collapses=collapseList,section=hit.section})
 	elseif verb=="use" and now-run.lastUse>=0.13 then
 		run.stroke=nil
 		run.lastUse=now

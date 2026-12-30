@@ -14,7 +14,9 @@ B.sectionSize = 6
 B.studs = B.sectionSize * B.count
 B.coreRadius = 1.4
 B.collapse = 0.80
-B.cutDepth = .80 * (B.count * 5 / B.meters)
+B.cutDepth = .90 * (B.count * 5 / B.meters)
+B.brushRadius = 2.70 -- studs, in uncut surface coordinates
+B.brushUpgrade = .34
 B.paintThickness = .15
 B.startingCoins = 0
 B.startingLevels = { Blade = 0, Width = 0, Speed = 0, Bag = 0, Scoop = 0 }

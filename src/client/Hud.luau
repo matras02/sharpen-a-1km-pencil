@@ -150,7 +150,7 @@ local function paintReticle(self)
 		self.flash:Cancel()
 		self.dot.Size = px(7,7)
 	end
-	local blocked = self.kind=="limit" or self.kind=="spent"
+	local blocked = self.kind=="widen" or self.kind=="limit" or self.kind=="spent"
 	local active = blocked or self.kind == "cut" or self.kind == "pile" or self.kind == "sell" or self.kind == "shop"
 	self.reticle.Visible = not self.page and not self.state.done
 	self.reticle.Size = px(active and 18 or 10, active and 18 or 10)
@@ -319,9 +319,10 @@ function Hud:nextSection(index)
 	return self:t("aim")
 end
 
-function Hud:target(kind,progress,material,sectionIndex,depth)
+function Hud:target(kind,progress,material,sectionIndex,depth,edgeHidden)
 	local deep = kind=="cut" and (depth or 0)>=.75
-	local same = self.cached==kind and self.material==material and self.sectionIndex==sectionIndex and self.deep==deep
+	local same = self.cached==kind and self.edgeHidden==edgeHidden and self.material==material and self.sectionIndex==sectionIndex and self.deep==deep
+	self.edgeHidden=edgeHidden
 	self.kind,self.material,self.sectionIndex,self.depth,self.deep = kind,material,sectionIndex,depth,deep
 	if not self.state or not self.hud or self.page then return end
 	local p = math.floor(math.clamp(progress or 0,0,1)*100)
@@ -361,7 +362,11 @@ function Hud:target(kind,progress,material,sectionIndex,depth)
 		caption = self:t("full").."   /   "..self:t("toSell")
 		tint = C.coral
 	end
-	if kind=="limit" then
+	if kind=="widen" then
+		caption=self:t(edgeHidden and "moveToRim" or "rimMarker")
+		tint=C.amber
+	elseif kind=="limit" then
+		key=if material=="Graphite" then "graphiteLimit" else "collarLimit"
 		caption = self:t(s.sections[index]>=self.B.collapse*50 and "otherSide" or "edges")
 		tint = C.coral
 	elseif kind=="spent" then
