@@ -67,10 +67,10 @@ local function audit()
 			finished += 1
 			for _,id in ipairs(sec.ids) do
 				local node = grid.nodes[id]
-				assert(node.r>=.7 and math.abs(node.r-node.floor)<1e-5,"missing protected core")
+				assert(node.r>=node.floor-1e-5 and (node.tip or node.floor>=math.min(node.rest,B.coreRadius)-1e-5) and (not s.done or math.abs(node.r-node.floor)<1e-5),"missing protected core")
 			end
 		else
-			local measured = 100*(1-G.volume(grid.nodes,sec.faces)/sec.initial)
+			local measured = 100*(sec.initial-G.volume(grid.nodes,sec.faces))/(sec.initial-sec.floorVolume)
 			assert(math.abs(measured-pct)<1e-3,"volume does not match server percentage")
 			assert(pct>=0 and pct<80,"missing automatic collapse")
 		end
@@ -254,7 +254,15 @@ local function stroke(k)
 	assert(s.removed==old.removed+n and s.strokes==old.strokes+1,"wrong stroke size")
 	assert(fx.section==k and s.sections[k]>old.sections[k],"no progress at contact")
 	for i,pct in ipairs(old.sections) do
-		if i~=k then assert(s.sections[i]==pct,"another section changed") end
+		assert(s.sections[i]+1e-5>=pct,"section progress reversed")
+		-- An actual broad stroke may cross a seam. A well-separated section
+		-- cannot change, except when the accepted stroke triggers its collapse.
+		if math.abs(i-k)>1 then assert(math.abs(s.sections[i]-pct)<.0001,"nonlocal section changed") end
+		if pct<100 and s.sections[i]==100 then
+			local fall
+			for _,entry in ipairs(fx.collapses or {}) do if entry.section==i then fall=entry; break end end
+			assert(fall and fall.percent>=B.collapse and pct<80,"missing/premature cross-border collapse")
+		end
 	end
 	assert(total(fx.counts)==n and fx.counts[hit.material]+fx.counts.Gold==n,"material other than contact")
 	if hit.material=="Graphite" then assert(fx.counts.Graphite==n,"black layer must yield graphite only") end
@@ -262,7 +270,7 @@ local function stroke(k)
 		assert(fx.collapse and fx.collapse.percent>=.8 and old.sections[k]<80,"premature collapse")
 		note("PASS collapse",k,string.format("%.3f%% -> %.3f%% -> 100%%",old.sections[k],fx.collapse.percent*100))
 	else
-		assert(not fx.collapse,"residue fell before threshold")
+		for _,entry in ipairs(fx.collapses or {}) do assert(entry.section~=k,"contact section fell before threshold") end
 	end
 end
 local function run()

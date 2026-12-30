@@ -1,6 +1,12 @@
 -- Run from project root with .\tests\balance.ps1 or luau tests/balance.luau
 -- Synthetic timing only. These tests use no Roblox objects or debug commands.
 local B = require("../src/shared/Balance")
+local mode,radius,depth,upgrade = ...
+if mode=="--calibrate" then
+    B=table.clone(B)
+    B.brushRadius,B.cutDepth,B.brushUpgrade = assert(tonumber(radius)),assert(tonumber(depth)),tonumber(upgrade) or B.brushUpgrade
+    print(string.format("Isolated calibration only: radius %.3f step %.3f width upgrade %.3f", B.brushRadius,B.cutDepth,B.brushUpgrade))
+end
 local G = require("../src/shared/Surface")
 local L = require("../src/server/Ledger")(B)
 local Piles = require("../src/server/Piles")
@@ -126,15 +132,15 @@ end
 -- Pick a substantial, exposed part of the current face. Each candidate must
 -- actually be reachable by a ray from eye height on this side of the pencil.
 local V = vector.create
-local function choose(g, k, side)
+local function chooseAt(g, k, side, blade, width, dx, z, y)
 	local sec = g.sections[k]
-	local origin = V((sec.x0 + sec.x1)/2, 4.9, side * (if k == 1 then 7.5 else 10))
+	local origin = V((sec.x0 + sec.x1)/2+dx, y, side*z)
 	local options = {}
 	for _, id in sec.ids do
 		local n = g.nodes[id]
 		if n.r <= n.floor + .00001 or n.pos.Z*side < -.05 then continue end
 		local margin = math.min(1, n.pos.X - sec.x0, sec.x1 - n.pos.X)
-		local score = (n.r - n.floor) * (.1 + margin) * (1 + .1*side*n.dir.Z)
+		local score = (n.r - n.floor) * (.4 + .6*margin) * (1 + .1*side*n.dir.Z)
 		table.insert(options, { n = n, score = score })
 	end
 	table.sort(options, function(a, b)
@@ -143,10 +149,20 @@ local function choose(g, k, side)
 	end)
 	for _, item in options do
 		local dir = vector.normalize(item.n.pos + V(0, 5.2, 0) - origin)
-		local hit = G.hit(g, origin, dir)
+		local hit = G.hit(g, origin, dir, blade, width, false)
 		if hit and hit.kind == "cut" and hit.section == k and hit.id == item.n.id then
 			return hit
 		end
+	end
+end
+
+-- Baseline standing sightline; if obstructed, move along the aisle/farther from
+-- the pencil. No overhead or under-table origin; secondary positions cost time.
+local function choose(g,k,side,blade,width)
+	local baseZ=if k==1 then 7.5 else 10
+	for _,eye in {{0,baseZ,4.9},{-2.6,10.5,4.9},{2.6,10.5,4.9},{0,12,4.9},{-2.8,7.65,4.9},{2.8,7.65,4.9}} do
+		local hit=chooseAt(g,k,side,blade,width,eye[1],eye[2],eye[3])
+		if hit then return hit,eye[1],eye[2] end
 	end
 end
 
@@ -161,8 +177,11 @@ local function simulate(plan, seed, pace, trace, swapEvery)
 	local g, s = G.new(B), L.new()
 	local piles, strokes = {}, {}
 	local seconds, pickups, sales, bought, spent = 0, 0, 0, 0, 0
+	local gestureSeconds=0
 	local side, switches, run = 1, 0, 0
 	local first, affordable
+	local thresholds={}
+	local waits=0
 	if seed then math.randomseed(seed) end
 
 	local function sell()
@@ -230,57 +249,99 @@ local function simulate(plan, seed, pace, trace, swapEvery)
 		side, switches, run = -side, switches + 1, 0
 	end
 
-	for k, sec in g.sections do
-		local start = s.strokes
-		local firstFace = true
-		if k > 1 then seconds += B.sectionSize/timing.walkSpeed end
-		while sec.pct < 100 do
-			-- Normally work one face until halfway to the collapse threshold.
-			-- Compare with a player who walks around the pencil more often.
-			if (swapEvery and run >= swapEvery) or (not swapEvery and firstFace and sec.pct >= 50*B.collapse) then
-				switchSide(sec)
-				firstFace = false
+	-- A wide basin may span a section boundary. If neither side has a legal
+	-- cut here, work another section and return on a later pass. Account for
+	-- every walk, turn, deposit and upgrade; no cuts at hidden vertices.
+	local lastX,lastDX,lastZ=0,0,10
+	while not s.done do
+		local progressAtStart=s.progress
+		for k, sec in ipairs(g.sections) do
+			if sec.pct>=100 then continue end
+			local x=(sec.x0+sec.x1)/2
+			seconds+=math.abs(x-lastX)/timing.walkSpeed
+			lastX=x; lastDX,lastZ=0,if k==1 then 7.5 else 10
+			local firstFace=sec.pct<50*B.collapse
+			while sec.pct < 100 do
+				if (swapEvery and run>=swapEvery) or (not swapEvery and firstFace and sec.pct>=50*B.collapse) then
+					switchSide(sec); firstFace=false
+				end
+				local blade,width=B.effect(s,"Blade"),B.effect(s,"Width")
+				local hit,dx,z=choose(g,k,side,blade,width)
+				if not hit then
+					switchSide(sec); firstFace=false
+					-- A deposit on the way round can buy a different blade width.
+					blade,width=B.effect(s,"Blade"),B.effect(s,"Width")
+					hit,dx,z=choose(g,k,side,blade,width)
+					if not hit then waits+=1; break end
+				end
+				seconds+=math.sqrt((dx-lastDX)^2+(z-lastZ)^2)/timing.walkSpeed
+				lastDX,lastZ=dx,z
+				local drag=timing.drag*B.effect(s,"Speed")/B.upgrades.Speed.effects[1]
+				assert(.75*(timing.aim+drag)>=B.cooldown(s),"pace sensitivity crossed the real cooldown")
+				local gesture=math.max((timing.aim+drag)*pace,B.cooldown(s))
+				gestureSeconds+=gesture; seconds+=gesture
+				local before=s.progress
+				local result=assert(G.cut(g,hit.id,blade,width),"authorised visible stroke did not cut")
+				assert(result.amount>=1 and result.amount<=blade*width)
+				assert(result.material==hit.material and result.section==k)
+				assert(result.material~="Graphite" or g.nodes[hit.id].tip,"black shavings from the barrel")
+				for index,collapse in pairs(result.collapses or {}) do
+					assert(not thresholds[index] and s.sections[index]<100*B.collapse and collapse.percent>=B.collapse and result.sections[index]==100)
+					thresholds[index]=collapse.percent
+				end
+				local drops=L.cut(s,if seed then math.random() else 1,result)
+				assert(s.progress>before and count(drops)==result.amount)
+				assert(drops[hit.material]+drops.Gold==result.amount)
+				if hit.material=="Graphite" then assert(drops.Graphite==result.amount) end
+				for index,pct in pairs(result.sections or {[k]=result.percent}) do
+					assert(math.abs(s.sections[index]-g.sections[index].pct)<1e-4 and pct==s.sections[index])
+					if pct<100 then
+						local touched=g.sections[index]
+						local measured=(touched.initial-G.volume(g.nodes,touched.faces))/(touched.initial-touched.floorVolume)
+						assert(math.abs(pct*.01-measured)<2e-5 and measured<B.collapse,"volume ledger drift")
+					end
+				end
+				local pos=V(math.max(2,hit.point.X),.38,if side<0 then -8 else 8.5)
+				Piles.add(piles,s.strokes,pos,drops,14)
+				run+=1; strokes[k]=(strokes[k] or 0)+1
+				if not s.done then collect(false) end
+				local floor=0
+				for _,p in ipairs(piles) do floor+=count(p.counts) end
+				assert(#piles<=14 and s.removed==floor+s.sold+s.used)
+				assert(s.collected==s.sold+s.used)
 			end
-			local hit = choose(g, k, side)
-			if not hit then
-				switchSide(sec)
-				firstFace = false
-				hit = assert(choose(g, k, side), "No accessible surface in section "..k)
-			end
-			local drag = timing.drag * B.effect(s, "Speed") / B.upgrades.Speed.effects[1]
-			seconds += math.max((timing.aim + drag) * pace, B.cooldown(s))
-			local blade, width = B.effect(s, "Blade"), B.effect(s, "Width")
-			local result = assert(G.cut(g, hit.id, blade, width))
-			assert(result.amount >= 1 and result.amount <= blade * width)
-			assert(result.material == hit.material and result.section == k)
-			if result.collapse then
-				assert(result.collapse.percent >= B.collapse and result.percent == 100)
-			else
-				assert(result.percent < B.collapse * 100)
-			end
-			local previous = s.progress
-			local drops = L.cut(s, if seed then math.random() else 1, result)
-			assert(s.progress > previous and count(drops) == result.amount)
-			assert(drops[hit.material] + drops.Gold == result.amount)
-			if hit.material == "Graphite" then assert(drops.Graphite == result.amount) end
-			-- Match Work.pilePoint without loading the engine's camera types.
-			local pos = V(math.max(2, hit.point.X), .38, if side < 0 then -8 else 8.5)
-			Piles.add(piles, s.strokes, pos, drops, 14)
-			run += 1
-			if not s.done then collect(false) end
-			local floor = 0
-			for _, p in piles do floor += count(p.counts) end
-			assert(#piles <= 14 and s.removed == floor + s.sold + s.used)
-			assert(s.collected == s.sold + s.used)
 		end
-		strokes[k] = s.strokes - start
-		assert(s.sections[k] == 100 and s.finished == k)
+		if not s.done and s.progress<=progressAtStart then
+            local nums={}
+            for i,sc in ipairs(g.sections) do
+                local legal,hidden=0,0
+                for _,id in ipairs(sc.ids) do
+                    local kind=G.check(g,id,7,6)
+                    if kind=="cut" then legal+=1 elseif kind=="widen" then hidden+=1 end
+                end
+                table.insert(nums,string.format("%d:%.2f%% (cut=%d/widen=%d)",i,sc.pct,legal,hidden))
+            end
+            error("no reachable legal cut on either side: "..table.concat(nums,", ").."; strokes "..s.strokes.." time "..stamp(seconds))
+        end
+	end
+	assert(s.finished==B.count)
+	for _,n in ipairs(g.nodes) do
+		assert(n.r>=n.floor-1e-5 and (n.section==0 or n.r<=n.floor+.002),"finished stage left an unsupported wooden ridge")
+	end
+	for k=1,B.count do
+		assert(thresholds[k] and s.sections[k]==100,"missing real 80% threshold in section "..k)
+		strokes[k]=strokes[k] or 0
 	end
 	assert(s.done and s.progress == 1)
 	if not seed then assert(s.gold == 0) end
-	if trace then print("  Strokes by section: " .. table.concat(strokes, ", ")) end
+	if trace then
+		print("  Strokes by section: "..table.concat(strokes,", "))
+		local t={}
+		for k=1,B.count do t[k]=string.format("%.3f%%",thresholds[k]*100) end
+		print("  Volumes at collapse: "..table.concat(t,", ").."; delayed sections: "..waits)
+	end
 	return {
-		seconds = seconds, first = first, affordable = affordable, strokes = s.strokes, gold = s.gold,
+		seconds = seconds, gestureSeconds=gestureSeconds, first = first, affordable = affordable, strokes = s.strokes, gold = s.gold,
 		earned = s.earned, bought = bought, sales = sales, pickups = pickups, switches = switches,
 		units = s.removed, left = s.removed - s.sold,
 	}
@@ -298,12 +359,20 @@ print(string.format("Simulated %g m across %d section%s. Balanced purchase timel
 	B.meters, B.count, if B.count == 1 then "" else "s"))
 local baseline = simulate(plans.balanced, nil, 1, true)
 show("Balanced, no gold", baseline)
+if mode=="--estimate" or mode=="--calibrate" then return end
+if B.meters==50 then assert(baseline.seconds>=1800 and baseline.seconds<=2400,"50 m outside 30-40 minute reference window") end
 show("Cutting, no gold", simulate(plans.cutting, nil, 1))
 show("Carrying, no gold", simulate(plans.carrying, nil, 1))
 for _, seed in { 1, 7, 17, 42 } do
-	show("Balanced, seed "..seed, simulate(plans.balanced, seed, 1))
+	local r=simulate(plans.balanced,seed,1)
+	show("Balanced, seed "..seed,r)
+	if seed==42 then
+		-- A faster gesture changes neither aiming order, pile transactions nor
+		-- simulated RNG; the production cooldown bound is asserted every stroke.
+		print("Seed 42, -25% time: "..stamp(r.seconds-r.gestureSeconds*.25))
+		print("Seed 42, +25% time: "..stamp(r.seconds+r.gestureSeconds*.25))
+		print("Seed 42, one 1.15s failed/re-aim attempt each 10 accepted: "..stamp(r.seconds+r.strokes*.115))
+	end
 end
-show("Seed 42, -25% time", simulate(plans.balanced, 42, .75))
-show("Seed 42, +25% time", simulate(plans.balanced, 42, 1.25))
 show("Swap every 32, no gold", simulate(plans.balanced, nil, 1, false, 32))
 print("PASS: visible contacts, section completion, material conservation, purchases and proceeds")

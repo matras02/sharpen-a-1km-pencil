@@ -12,13 +12,13 @@
 -- left-button drag from the fresh spawn. Keep the viewport focused.
 -- The test positions the character and supplies aiming and gesture samples
 -- directly. It does NOT test actual hardware input or human traversal time.
-local step = "local"
+local step = script and script:GetAttribute("Step") or "local"
 local Players = game:GetService("Players")
 local Run = game:GetService("RunService")
 assert(Run:IsStudio() and Run:IsClient(), "Use a local Studio client in Play")
 local player = Players.LocalPlayer
-local char = assert(player.Character, "Wait for character")
-local head = assert(char:FindFirstChild("Head"))
+local char = player.Character or player.CharacterAdded:Wait()
+local head = assert(char:WaitForChild("Head",30))
 local core = game:GetService("ReplicatedStorage").Pencil
 local B = require(core.Balance)
 local W = require(core.Work)
@@ -222,122 +222,175 @@ local function work(i,side)
 	local x = sectionCenter(i)
 	move(V(x,3.3,side*(if i==1 then 6.5 else 8.5)),V(x,5.2,0))
 end
+-- Test helpers only move a test avatar/camera. Cuts go through begin/cut on the
+-- release server with its actual ray checks and cooldowns. No radii are assigned.
+local axis=V(0,5.2,0)
+local function pointRay(n)
+	local pos=n.pos+axis
+	local radial=V(0,n.dir.Y,n.dir.Z)
+	local root=char.HumanoidRootPart
+	local wanted=n.base+axis+radial*3.1
+	local delta=wanted-head.Position
+	if delta.Magnitude>2.65 then
+		char:PivotTo(char:GetPivot()+delta)
+		task.wait(.16)
+	end
+	local o=head.Position
+	local d=(pos-o).Unit
+	local h=W.target(o,d,grid,piles,state)
+	if h.id==n.id and h.section==n.section then return o,d,h end
+	-- A ray along the normal is more stable inside the hollow. Keep its origin
+	-- within the same camera/head tolerance as interactive first-person input.
+	local ro=n.base+axis+radial*2.35
+	if (ro-head.Position).Magnitude<2.8 then
+		d=-radial
+		h=W.target(ro,d,grid,piles,state)
+		if h.id==n.id and h.section==n.section then return ro,d,h end
+	end
+	return nil,nil,h
+end
+local function chooseNode(section,x,tip)
+	local winner,score=nil,math.huge
+	for _,id in ipairs(grid.sections[section].ids) do
+		local n=grid.nodes[id]
+		if n.tip==tip and n.rest>n.floor+.002 and n.dir.Z>.99 then
+			local s=math.abs(n.base.X-x)+4*math.abs(n.dir.Y)
+			if s<score then score,winner=s,n end
+		end
+	end
+	return assert(winner,"no fitting probe node in section")
+end
+local function waitCapture(tag,n)
+	if step~="showcase" then return end
+	local p=n.pos+axis
+	local camera=workspace.CurrentCamera
+	-- Identical camera position and lens for all three images.
+	local from=n.base+axis+V(3.2,3.8,9.1)
+	camera.CameraType=Enum.CameraType.Scriptable
+	camera.CFrame=CFrame.lookAt(from,n.base+axis-V(0,0,(n.rest-n.floor)*.44))
+	player:SetAttribute("BasinQAStage",tag)
+	print("[BASIN QA] CAPTURE",tag,"center depth",n.rest-n.r,"strokes",state.strokes)
+	local untilTime=os.clock()+50
+	repeat task.wait(.25) until player:GetAttribute("BasinQAAdvance")==tag or os.clock()>untilTime
+	camera.CameraType=Enum.CameraType.Custom
+end
 local function localCuts()
-	assert(state.strokes<=1 and not state.done,"fresh Play or one virtual stroke required")
-	work(1,1)
-	-- Aim along the radius of one front vertex. Keep the same ray even as the
-	-- pit deepens. A small eye offset still has to pass the real head check.
-	local center = sectionCenter(1)
-	local best,score = nil,math.huge
-	for id,node in ipairs(grid.nodes) do
-		if node.section==1 and node.pos.Z>0 and node.rest>.7 then
-			local distance = math.abs(node.pos.X-center)+math.abs(node.pos.Y)*4
-			if distance<score then best,score = id,distance end
-		end
-	end
-	local node = assert(grid.nodes[best],"no front vertex")
-	local d = -V(0,node.pos.Y,node.pos.Z).Unit
-	local o = V(node.pos.X,5.2,0)-d*head.Position.Z
-	-- The polygonal guard is circumscribed, so a vertex can be a few
-	-- thousandths beyond .7 while every chord still protects the core.
-	assert((o-head.Position).Magnitude<3 and node.floor>=.7 and node.floor<.705,"bad core probe")
-	local function probe() return assert(G.hit(grid,o,d),"lost core ray") end
-	assert(probe().kind=="cut","front face unavailable")
+	assert(B.count>=5,"use the release 50 m place")
+	assert(state.strokes<=1 and not state.done,"fresh Play required")
+	local sec=grid.sections[5]
+	local n=chooseNode(5,(sec.x0+sec.x1)*.5,false)
+	assert(n.floor>=B.coreRadius-1e-4 and n.floor<=B.coreRadius*1.005,"wrong side core stop")
+	local o,d,h=pointRay(n); assert(o and h.kind=="cut","bad side probe")
 	reject(o,d)
-	profile("Before valid work")
-	local original,before = radii(),state
-	local initial = probe()
+	n=grid.nodes[n.id] -- sync rebuilds the replica; never keep pre-sync node references
+	local orig=radii()
 	sweep(o,d)
-	assert(grid.nodes[initial.id].r<original[initial.id],"contact did not deepen")
-	local untouched = 0
+	assert(n.r<orig[n.id],"center not deepened")
+	local unchangedRemote=0
 	for id,v in ipairs(grid.nodes) do
-		if v.section~=1 or v.pos.Z<0 then
-			assert(original[id]==v.r,"remote surface moved")
-			untouched += 1
+		if math.abs(v.base.X-n.base.X)>4 or v.dir.Z<0 then
+			assert(v.r==orig[id],"remote surface changed")
+			unchangedRemote+=1
 		end
 	end
-	assert(untouched>0, "missing opposite side")
-	for i=2,B.count do assert(state.sections[i]==before.sections[i],"another section progressed") end
-	note("PASS isolated contact",initial.id,"unchanged remote vertices",untouched,"section 1",state.sections[1])
+	assert(unchangedRemote>0)
+	waitCapture("start",n)
 	for _=1,100 do
-		if probe().kind~="cut" then break end
+		o,d,h=pointRay(n);assert(o,"lost center ray")
+		if h.kind~="cut" then break end
 		sweep(o,d)
 	end
-	local limit = probe()
-	assert(limit.kind=="limit" and math.abs(grid.nodes[limit.id].r-node.floor)<1e-5,"failed to reach protected core")
-	local atFloor,protected = state,radii()
-	task.wait(B.cooldown(state))
-	core.Action:FireServer("begin",o,d,state.strokes)
-	task.wait(.12)
-	core.Action:FireServer("cut",o,d,state.strokes,Vector2.new(B.effect(state,"Speed")+2,0))
-	unchanged(atFloor,protected)
-	note("PASS depth limit at",grid.nodes[limit.id].r,"strokes",state.strokes,"no extra yield")
-	-- Select the nearest remaining lip along the same face, outside the floor.
-	for i=1,28 do
-		for _,sign in ipairs({1,-1}) do
-			local edge = V(o.X+sign*i*.1,o.Y,o.Z)
-			if (edge-head.Position).Magnitude>=2.8 then continue end
-			local hit = G.hit(grid,edge,d)
-			if hit and hit.kind=="cut" and hit.section==1 and hit.id~=limit.id then
-				sweep(edge,d)
-				assert(grid.nodes[hit.id].r<protected[hit.id],"edge did not deepen")
-				assert(grid.nodes[limit.id].r==protected[limit.id],"widening cut the core")
-				note("PASS widened pit at",hit.id,"section 1",state.sections[1])
-				profile("Local cuts")
-				checkGeometry()
-				summary()
-				return
-			end
+	assert(h.kind=="widen" and h.edgeId and h.edgePoint,"center never asks for an edge")
+	assert(n.r>n.floor+.02,"one spot reached the core without widening")
+	cam.CameraType=Enum.CameraType.Scriptable
+	cam.CFrame=CFrame.lookAt(o,o+d)
+	task.wait(.25)
+	local hint=false
+	for _,el in ipairs(player.PlayerGui.PencilWorkshop:GetDescendants()) do
+		if el:IsA("TextLabel") and el.Visible and (string.find(el.Text,"Расшир") or string.find(el.Text:lower(),"widen")) then hint=true end
+	end
+	assert(hint,"no localized widen instruction on HUD")
+	local marker=assert(workspace:FindFirstChild("Widen here",true),"world marker absent")
+	assert(marker.Enabled and (marker.Parent.Position-h.edgePoint).Magnitude<.25,"rim marker did not highlight suggested vertex")
+	cam.CameraType=Enum.CameraType.Custom
+	local blocked=state
+	local saved=radii()
+	core.Action:FireServer("begin",o,d,blocked.strokes)
+	task.wait(.14)
+	core.Action:FireServer("cut",o,d,blocked.strokes,Vector2.new(B.effect(state,"Speed")+2,0))
+	unchanged(blocked,saved)
+	n=grid.nodes[n.id]
+	note("PASS widen tells where to cut; blocked center pays nothing; no passive erosion")
+	local midpoint=false
+	local successful=0
+	for _=1,4000 do
+		o,d,h=pointRay(n)
+		assert(o,"center not visible")
+		if h.kind=="limit" then break end
+		local target=n
+		local seen={}
+		while h.kind=="widen" do
+			assert(h.edgeId and not seen[h.edgeId],"circular/missing rim guidance")
+			seen[h.edgeId]=true
+			target=grid.nodes[h.edgeId]
+			o,d,h=pointRay(target)
+			assert(o,"highlighted rim cannot be reached")
+		end
+		assert(h.kind=="cut","widen pointed to unavailable material: "..tostring(h.kind))
+		sweep(o,d)
+		successful+=1
+		if not midpoint and n.rest-n.r>=(n.rest-n.floor)*.50 then
+			midpoint=true
+			waitCapture("middle",n)
 		end
 	end
-	error("could not target pit edge")
+	o,d,h=pointRay(n)
+	assert(o and h.kind=="limit" and h.material=="Graphite" and math.abs(n.r-n.floor)<.001 and midpoint,"did not reach side graphite by legal widening")
+	local protected,ledger=radii(),state
+	core.Action:FireServer("begin",o,d,state.strokes)
+	task.wait(.13)
+	core.Action:FireServer("cut",o,d,state.strokes,Vector2.new(B.effect(state,"Speed")+2,0))
+	unchanged(ledger,protected)
+	note("PASS side graphite exposed and protected; strokes after first block",successful,"depth",n.rest-n.r)
+	waitCapture("limit",n)
+	local tip=chooseNode(1,2.4,true)
+	o,d,h=pointRay(tip)
+	assert(o and h.kind=="cut" and h.material=="Graphite","cannot target exposed graphite at the tip")
+	sweep(o,d)
+	assert(fx.counts.Graphite==number and number>0,"not pure black tip shavings")
+	note("PASS exposed tip pays graphite only")
+	profile("Basin play probe")
+	checkGeometry()
+	summary()
 end
 local function loadBag()
-	assert(B.count>1,"use the full stage for the shop cycle")
-	-- The first sale must pay for Blade even without a random gold bonus.
-	-- Gather graphite from several pits before filling with cedar.
-	work(1,1)
-	local graphite = 0
-	for _,x in ipairs({4.6,5.8,3.38}) do
-		for _,dy in ipairs({0,.35,-.35,.55,-.55,.9,-.9}) do
-			local pos,dir = V(x,5.2+dy,head.Position.Z),V(0,0,-1)
-			assert((pos-head.Position).Magnitude<3,"probe out of reach")
-			while graphite<80 and W.target(pos,dir,grid,piles,state).kind=="cut" do
-				sweep(pos,dir)
-				graphite += fx.counts.Graphite
+	assert(B.count>=5,"use the full stage for the shop cycle")
+	-- No side-graphite farming. Favor untouched colored lacquer (2 coins/unit)
+	-- to buy the first upgrade on a single full bag even if zero gold drops.
+	local cap=B.effect(state,"Bag")
+	local beforeGold=state.gold
+	local tip=chooseNode(1,2.4,true)
+	local o,d,h=pointRay(tip)
+	assert(o and h.kind=="cut" and h.material=="Graphite","cannot target tip")
+	sweep(o,d)
+	assert(fx.counts.Graphite==number and number>0)
+	local tested=0
+	for k=4,B.count do
+		for _,id in ipairs(grid.sections[k].ids) do
+			local n=grid.nodes[id]
+			if n.lacquer and n.dir.Z>.12 and G.material(grid,n)=="Paint" then
+				o,d,h=pointRay(n)
+				if o and h.kind=="cut" and h.material=="Paint" then sweep(o,d);tested+=1 end
 			end
-			if graphite>=80 then break end
+			if state.loose>cap then break end
 		end
-		if graphite>=80 then break end
+		if state.loose>cap then break end
 	end
-	assert(graphite>=80,"not enough graphite for deterministic upgrade")
-	work(2,1)
-	local cap = B.effect(state,"Bag")
-	local x = sectionCenter(2)
-	local index = 0
-	while state.loose<=cap and not state.done do
-		-- Alternate across multiple independent tracks to avoid a spent spot.
-		local indexBefore = index
-		local hit
-		repeat
-			local at = V(x+(index%5-2),5.2+(math.floor(index/5)%5-2)*1.25,0)
-			local pos,dir = aim(at)
-			hit = G.hit(grid,pos,dir)
-			index += 1
-			if hit and hit.kind=="cut" and W.target(pos,dir,grid,piles,state).kind=="cut" then
-				sweep(pos,dir)
-				break
-			end
-			assert(index-indexBefore<25,"no fresh cuts for collection test")
-		until false
-	end
-	profile("Repeated strokes")
-	checkGeometry()
-	assert(state.used==0 and state.loose>cap,"expected uncollected overflow")
-	note("PASS stroke yields, material types, no automatic collection")
-	summary()
-	task.wait(1.5)
-	profile("Accumulated shavings")
+	assert(tested>0 and state.used==0 and state.loose>cap,"expected uncollected overflow")
+	assert(cap*math.min(B.prices.Graphite,B.prices.Paint)>=B.upgrades.Blade.costs[1],"paint won't fund first upgrade")
+	note("PASS tip/paint yield for deterministic shop cycle; gold encountered",state.gold-beforeGold)
+	profile("Repeated strokes");checkGeometry();summary()
+	task.wait(1.5);profile("Accumulated shavings")
 end
 local function use(kind,point,id,want)
 	local pos, dir = aim(point)
@@ -469,10 +522,10 @@ local function desktop()
 	checkGeometry()
 end
 local function run()
-	note("Client",cam.ViewportSize,player.CameraMode,cam.CameraType)
+	note("Client",cam.ViewportSize,player.CameraMode,cam.CameraType, "touch",game:GetService("UserInputService").TouchEnabled,"preferred",game:GetService("UserInputService").PreferredInput)
 	expect("sync","sync")
 	summary()
-	if step=="local" then localCuts() end
+	if step=="local" or step=="showcase" then localCuts() end
 	if step=="loop" or step=="load" then
 		assert(state.strokes<=1 and state.coins==0, "fresh Play or one manual stroke required")
 		checkGeometry()

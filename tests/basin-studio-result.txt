@@ -1,0 +1,22 @@
+Roblox Studio, final Sharpen.rbxlx
+SHA256 E858C366B48A54D42372EF0D66EB2DF4633C0D7EE712654BE10BFF4B5C03877D
+Native log extract, private local account name redacted.
+2026-12-30T10:40:34.092Z [BASIN QA] EMULATOR iphone_6_Plus iphone_6_Plus 736, 414 Enum.ScreenOrientation.LandscapeLeft
+2026-12-30T10:40:34.093Z [BASIN QA] Start isolated release play
+2026-12-30T10:41:26.754Z [BASIN QA] RESULT:
+Client 735, 413 Enum.CameraMode.LockFirstPerson Enum.CameraType.Fixed touch true preferred Enum.PreferredInput.Touch
+t 39 strokes 0 removed 0 piles 0 loose 0 bag 0 sold 0 gold 0 coins 0 blade 0 done false progress 0.000% sections 0 of 10
+PASS hold, zero movement, upward aim, stale sequence, instant stroke, cut spam
+PASS widen tells where to cut; blocked center pays nothing; no passive erosion
+FAIL Players.<local>.PlayerScripts.QABasinRunner:99: No reply for cut reply cut
+t 47 strokes 14 removed 118 piles 1 loose 118 bag 0 sold 0 gold 0 coins 0 blade 0 done false progress 0.558% sections 0 of 10
+
+Method: StudioTestService Play, native iPhone 6 Plus Device Simulator,
+same release server, test avatar positioning, scripted begin/cut gestures,
+no production radius assignment. Exact final file copied and hash checked.
+Real touch gestures, visual/device FPS, three capture stages, limit, tip
+and complete 80% collapse in Studio remain NOT verified. CLI geometry
+checks constitute separate evidence. Owner stopped UI control with Esc;
+after permission to resume both remaining isolated test windows were
+minimized and the documented UI tool could not bind either window.
+No new Studio instances were started after that. No original project was edited.

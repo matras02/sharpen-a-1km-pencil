@@ -5,7 +5,7 @@ param([switch]$Short)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $test = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'balance.luau')
-foreach ($fileName in 'black.luau', 'surface.luau') {
+foreach ($fileName in 'black.luau', 'surface.luau', 'basin_shape.luau') {
     $test += "`ndo`n" + (Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot $fileName)) + "`nend`n"
 }
 foreach ($module in 'shared/Balance', 'shared/Surface', 'server/Ledger', 'server/Piles') {
@@ -22,7 +22,7 @@ $file = 'balance-' + [guid]::NewGuid().ToString('N') + '.luau'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     [IO.File]::WriteAllText((Join-Path $PSScriptRoot $file), $test, [Text.UTF8Encoding]::new($false))
-    $result = & (Join-Path $root 'tools/luau.exe') $file
+    $result = & (Join-Path $root 'tools/luau.exe') -O2 --codegen $file
     if ($LASTEXITCODE -ne 0) { throw 'Balance tests failed.' }
 } finally {
     Remove-Item -LiteralPath (Join-Path $PSScriptRoot $file) -ErrorAction SilentlyContinue

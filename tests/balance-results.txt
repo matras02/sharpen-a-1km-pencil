@@ -1,31 +1,31 @@
 PASS: ledger transactions, pure contact material, progression, replay, capacity and restart
 Simulated 50 m across 10 sections. Balanced purchase timeline without gold:
-  01:27    7.9%  Blade  1   paid  780   balance  444
-  02:38   13.7%  Bag    1   paid  700   balance  428
-  04:53   18.0%  Width  1   paid  810   balance  779
-  06:43   23.1%  Speed  1   paid  730   balance 1213
-  08:30   25.8%  Scoop  1   paid  650   balance 1703
-  11:11   33.0%  Width  2   paid 3150   balance  596
-  15:17   37.9%  Blade  2   paid 2950   balance 1424
-  16:35   42.6%  Bag    2   paid 2350   balance  624
-  20:15   47.9%  Speed  2   paid 2750   balance 2348
-  21:53   53.7%  Scoop  2   paid 2000   balance 2536
-  25:28   60.8%  Blade  3   paid 6800   balance  789
-  29:54   73.1%  Width  3   paid 6950   balance    2
-  33:35   83.8%  Speed  3   paid 5650   balance  663
-  37:27   95.8%  Bag    3   paid 4800   balance 1480
-  Strokes by section: 58, 123, 192, 244, 218, 218, 181, 163, 152, 152
-Balanced, no gold      total 38:37   affordable 01:20   buy 01:27   strokes 1701   side changes 10   scoops 130   sales 25   upgrades 14   earned 42550   gold 0   units 33007   unsold 1711
-Cutting, no gold       total 38:34   affordable 01:20   buy 01:27   strokes 1656   side changes 10   scoops 175   sales 27   upgrades 14   earned 41354   gold 0   units 32735   unsold 863
-Carrying, no gold      total 41:50   affordable 01:20   buy 01:27   strokes 1935   side changes 10   scoops 103   sales 20   upgrades 14   earned 42373   gold 0   units 32208   unsold 720
-Balanced, seed 1       total 37:41   affordable 01:20   buy 01:27   strokes 1676   side changes 10   scoops 128   sales 24   upgrades 14   earned 44857   gold 30   units 33207   unsold 2103
-Balanced, seed 7       total 38:22   affordable 01:20   buy 01:27   strokes 1688   side changes 10   scoops 135   sales 25   upgrades 15   earned 45848   gold 25   units 33093   unsold 1029
-Balanced, seed 17      total 38:14   affordable 01:20   buy 01:27   strokes 1685   side changes 10   scoops 131   sales 25   upgrades 15   earned 45756   gold 21   units 33253   unsold 1189
-Balanced, seed 42      total 37:38   affordable 01:20   buy 01:27   strokes 1671   side changes 10   scoops 128   sales 24   upgrades 15   earned 45797   gold 43   units 33097   unsold 1993
-Seed 42, -25% time     total 30:47   affordable 01:04   buy 01:11   strokes 1671   side changes 10   scoops 128   sales 24   upgrades 15   earned 45797   gold 43   units 33097   unsold 1993
-Seed 42, +25% time     total 44:28   affordable 01:35   buy 01:42   strokes 1671   side changes 10   scoops 128   sales 24   upgrades 15   earned 45797   gold 43   units 33097   unsold 1993
-Swap every 32, no gold total 44:30   affordable 01:19   buy 01:26   strokes 1638   side changes 51   scoops 156   sales 25   upgrades 12   earned 33664   gold 0   units 32049   unsold 1329
+  03:40   18.0%  Blade  1   paid  780   balance  495
+  05:15   20.2%  Bag    1   paid  700   balance  390
+  07:27   25.9%  Width  1   paid  810   balance  647
+  09:23   29.1%  Speed  1   paid  730   balance 1002
+  11:11   32.7%  Scoop  1   paid  650   balance 1415
+  14:47   39.0%  Width  2   paid 3150   balance  418
+  20:50   47.0%  Blade  2   paid 2950   balance  648
+  23:30   52.2%  Bag    2   paid 2350   balance  360
+  28:34   60.9%  Speed  2   paid 2750   balance 1042
+  30:40   66.1%  Scoop  2   paid 2000   balance  760
+  Strokes by section: 12, 100, 178, 158, 301, 134, 199, 137, 170, 63
+  Volumes at collapse: 81.814%, 80.048%, 81.071%, 81.001%, 80.881%, 80.891%, 80.501%, 80.781%, 80.987%, 82.235%; delayed sections: 8
+Balanced, no gold      total 35:53   affordable 03:33   buy 03:40   strokes 1452   side changes 25   scoops 104   sales 18   upgrades 10   earned 21037   gold 0   units 20406   unsold 1398
+Cutting, no gold       total 34:12   affordable 03:33   buy 03:40   strokes 1330   side changes 26   scoops 132   sales 20   upgrades 9   earned 21658   gold 0   units 20177   unsold 593
+Carrying, no gold      total 35:01   affordable 03:33   buy 03:40   strokes 1410   side changes 26   scoops 85   sales 15   upgrades 10   earned 20108   gold 0   units 19121   unsold 881
+Balanced, seed 1       total 34:09   affordable 01:38   buy 01:45   strokes 1357   side changes 27   scoops 105   sales 17   upgrades 10   earned 23313   gold 26   units 20183   unsold 1175
+Balanced, seed 7       total 35:38   affordable 01:38   buy 03:40   strokes 1419   side changes 27   scoops 108   sales 18   upgrades 10   earned 23603   gold 22   units 20282   unsold 698
+Balanced, seed 17      total 34:34   affordable 01:38   buy 01:45   strokes 1357   side changes 27   scoops 113   sales 18   upgrades 10   earned 23659   gold 18   units 20183   unsold 215
+Balanced, seed 42      total 34:14   affordable 01:38   buy 01:45   strokes 1354   side changes 27   scoops 105   sales 17   upgrades 11   earned 24469   gold 39   units 20317   unsold 1309
+Seed 42, -25% time: 28:23
+Seed 42, +25% time: 40:04
+Seed 42, one 1.15s failed/re-aim attempt each 10 accepted: 36:49
+Swap every 32, no gold total 40:28   affordable 01:31   buy 03:30   strokes 1420   side changes 55   scoops 140   sales 18   upgrades 10   earned 21127   gold 0   units 19882   unsold 874
 PASS: visible contacts, section completion, material conservation, purchases and proceeds
 PASS: disjoint graphite targets on both sides, 5000 deposits, compaction and exact pickup totals
-PASS: fixed ends, local footprint, material transitions, depth 0.700806, blocked recuts, edge and snapshot (50 m)
-PASS: 10 collapses at >=80%, minimum wall radius 0.6999999, intact end rings
+PASS: fixed ends, 10 independent removable volumes, 25984 triangle edges, min side radius 1.400000 (50m)
+  center lock depth 1.162, diameters on resting shell 6.000 / 6.000
+  limit depth 4.598, diameters 22.000 / 21.000 (4.78x / 4.57x), 284 intentional rim/center cuts
+PASS: fixed center stopped after 3 cuts; 4.838 radius before widening, 1.402 after; 284 deliberate cuts; tip graphite
