@@ -151,6 +151,7 @@ local function chooseAt(g, k, side, blade, width, dx, z, y)
 		local dir = vector.normalize(item.n.pos + V(0, 5.2, 0) - origin)
 		local hit = G.hit(g, origin, dir, blade, width, false)
 		if hit and hit.kind == "cut" and hit.section == k and hit.id == item.n.id then
+			hit.eye,hit.dir=origin,dir
 			return hit
 		end
 	end
@@ -166,10 +167,10 @@ local function choose(g,k,side,blade,width)
 	end
 end
 
--- Seconds per action are modelling assumptions. Only the cooldown, swipe
--- length, tool effects, prices and transactions come from the game code.
+-- Seconds per action are modelling assumptions. Only the cooldown,
+-- tool effects, prices and transactions come from the game code.
 local timing = {
-	aim = .4, drag = .75, approach = 3, extraPickup = 1, toSeller = 4,
+	aim = .23, drag = .25, approach = 3, extraPickup = 1, toSeller = 4,
 	sell = 1, returnTrip = 5, purchase = 7, turn = 1.5, walkSpeed = 15,
 }
 
@@ -281,9 +282,12 @@ local function simulate(plan, seed, pace, trace, swapEvery)
 				local gesture=math.max((timing.aim+drag)*pace,B.cooldown(s))
 				gestureSeconds+=gesture; seconds+=gesture
 				local before=s.progress
-				local result=assert(G.cut(g,hit.id,blade,width),"authorised visible stroke did not cut")
+				-- A short pass across 1.6 studs, ending on the verified target.
+				local dir=hit.dir
+				local start=vector.normalize(hit.point-hit.eye+V(if hit.point.X>x then -1.6 else 1.6,0,0))
+				local result=assert(G.sweep(g,hit.eye,{start,dir},blade,width),"authorised visible stroke did not cut")
 				assert(result.amount>=1 and result.amount<=blade*width)
-				assert(result.material==hit.material and result.section==k)
+				assert(result.sections[k])
 				assert(result.material~="Graphite" or g.nodes[hit.id].tip,"black shavings from the barrel")
 				for index,collapse in pairs(result.collapses or {}) do
 					assert(not thresholds[index] and s.sections[index]<100*B.collapse and collapse.percent>=B.collapse and result.sections[index]==100)
@@ -291,8 +295,7 @@ local function simulate(plan, seed, pace, trace, swapEvery)
 				end
 				local drops=L.cut(s,if seed then math.random() else 1,result)
 				assert(s.progress>before and count(drops)==result.amount)
-				assert(drops[hit.material]+drops.Gold==result.amount)
-				if hit.material=="Graphite" then assert(drops.Graphite==result.amount) end
+				assert(drops.Graphite==result.counts.Graphite)
 				for index,pct in pairs(result.sections or {[k]=result.percent}) do
 					assert(math.abs(s.sections[index]-g.sections[index].pct)<1e-4 and pct==s.sections[index])
 					if pct<100 then

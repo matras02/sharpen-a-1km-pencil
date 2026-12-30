@@ -29,8 +29,7 @@ function Mesh.build(raw,name)
 		if groups then
 			local group=raw.smoothingGroups[#faces]
 			local function normalAt(id)
-				-- The six untouched lacquer flats keep their original creases.
-				-- Within a flat, adjacent deformed faces share auto normals.
+				-- Adjacent faces in one group share the auto-updated vertex normal.
 				local ix=id*8+group
 				local n=groups[ix]
 				if not n then n=em:AddNormal() groups[ix]=n end

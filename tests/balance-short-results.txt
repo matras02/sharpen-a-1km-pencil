@@ -1,21 +1,21 @@
 PASS: ledger transactions, pure contact material, progression, replay, capacity and restart
 Simulated 5 m across 1 section. Balanced purchase timeline without gold:
-  Strokes by section: 5
-  Volumes at collapse: 81.893%; delayed sections: 0
-Balanced, no gold      total 00:13   affordable --:--   buy --:--   strokes 5   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 60   unsold 60
-Cutting, no gold       total 00:13   affordable --:--   buy --:--   strokes 5   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 60   unsold 60
-Carrying, no gold      total 00:13   affordable --:--   buy --:--   strokes 5   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 60   unsold 60
-Balanced, seed 1       total 00:13   affordable --:--   buy --:--   strokes 5   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 60   unsold 60
-Balanced, seed 7       total 00:13   affordable --:--   buy --:--   strokes 5   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 60   unsold 60
-Balanced, seed 17      total 00:13   affordable --:--   buy --:--   strokes 5   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 60   unsold 60
-Balanced, seed 42      total 00:13   affordable --:--   buy --:--   strokes 5   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 60   unsold 60
-Seed 42, -25% time: 00:11
-Seed 42, +25% time: 00:14
-Seed 42, one 1.15s failed/re-aim attempt each 10 accepted: 00:13
-Swap every 32, no gold total 00:22   affordable --:--   buy --:--   strokes 12   side changes 1   scoops 2   sales 0   upgrades 0   earned 0   gold 0   units 104   unsold 104
+  Strokes by section: 18
+  Volumes at collapse: 81.979%; delayed sections: 0
+Balanced, no gold      total 00:16   affordable --:--   buy --:--   strokes 18   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 216   unsold 216
+Cutting, no gold       total 00:16   affordable --:--   buy --:--   strokes 18   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 216   unsold 216
+Carrying, no gold      total 00:16   affordable --:--   buy --:--   strokes 18   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 216   unsold 216
+Balanced, seed 1       total 00:16   affordable --:--   buy --:--   strokes 18   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 1   units 216   unsold 216
+Balanced, seed 7       total 00:16   affordable --:--   buy --:--   strokes 18   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 216   unsold 216
+Balanced, seed 17      total 00:16   affordable --:--   buy --:--   strokes 18   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 0   units 216   unsold 216
+Balanced, seed 42      total 00:16   affordable --:--   buy --:--   strokes 18   side changes 1   scoops 1   sales 0   upgrades 0   earned 0   gold 1   units 216   unsold 216
+Seed 42, -25% time: 00:14
+Seed 42, +25% time: 00:18
+Seed 42, one 1.15s failed/re-aim attempt each 10 accepted: 00:18
+Swap every 32, no gold total 00:21   affordable --:--   buy --:--   strokes 23   side changes 1   scoops 3   sales 0   upgrades 0   earned 0   gold 0   units 260   unsold 260
 PASS: visible contacts, section completion, material conservation, purchases and proceeds
 PASS: disjoint graphite targets on both sides, 5000 deposits, compaction and exact pickup totals
-PASS: fixed ends, 1 independent removable volumes, 1792 triangle edges, min side radius 1.400000 (5m)
-  center lock depth 1.162, diameters on resting shell 6.000 / 6.000
-  limit depth 4.598, diameters 22.000 / 21.000 (4.78x / 4.57x), 284 intentional rim/center cuts
-PASS: fixed center stopped after 3 cuts; 4.838 radius before widening, 1.402 after; 284 deliberate cuts; tip graphite
+PASS: fixed ends, 1 independent removable volumes, 1800 triangle edges, min side radius 1.400000 (5m)
+  center lock depth 0.761, diameters on resting shell 6.000 / 4.536
+  limit depth 3.799, diameters 18.000 / 18.146 (4.74x / 4.78x), 491 intentional rim/center cuts
+PASS: fixed center stopped after 4 cuts; 4.439 radius before widening, 1.401 after; 491 deliberate cuts; tip graphite

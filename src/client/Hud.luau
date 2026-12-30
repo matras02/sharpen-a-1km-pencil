@@ -158,16 +158,7 @@ local function paintReticle(self)
 	self.dot.BackgroundColor3 = (blocked or self.kind=="shop") and C.coral or self.kind=="pile" and C.amber or C.mint
 end
 
-function Hud:endTouch()
-	local contact = self.contact
-	if contact then
-		self.contact = nil
-		self.cb.drag("end",contact.Position.X,contact.Position.Y)
-	end
-end
-
 function Hud:mount()
-	self:endTouch()
 	local root = self.root
 	local w,h = math.floor(root.AbsoluteSize.X),math.floor(root.AbsoluteSize.Y)
 	if w < 1 or h < 1 then return end
@@ -235,13 +226,8 @@ function Hud:mount()
 	self.dragBar = meter(action,16,actionH-12,actionW-32,4,C.amber)
 	local tapTarget
 	action.InputBegan:Connect(function(input)
-		if self.page or not self.state or not self.touch or input.UserInputType ~= Enum.UserInputType.Touch or self.contact then return end
+		if self.page or not self.state or not self.touch or input.UserInputType ~= Enum.UserInputType.Touch then return end
 		tapTarget = self.kind
-		if self.kind == "cut" and not self.state.done then
-			tapTarget = nil
-			self.contact = input
-			self.cb.drag("begin",input.Position.X,input.Position.Y)
-		end
 	end)
 	action.Activated:Connect(function()
 		if self.page or not self.state or (self.touch and tapTarget~=self.kind) then return end
@@ -397,7 +383,7 @@ function Hud:target(kind,progress,material,sectionIndex,depth,edgeHidden)
 	self.hint.Text = caption
 	self.hint.TextColor3 = tint
 	self.dragBar.Parent.Visible = kind=="cut" and not s.done
-	self.action.Active = action or s.done or (self.touch and kind=="cut")
+	self.action.Active = action or s.done
 end
 
 function Hud:saleValue()
@@ -633,7 +619,6 @@ end
 
 function Hud:show(page)
 	if not self.state or page==self.page then return end
-	self:endTouch()
 	if self.notice then
 		self.notice:Destroy()
 		self.notice=nil
@@ -712,13 +697,6 @@ function Hud.new(playerGui,B,isTouch,callbacks)
 			elseif input.KeyCode==Enum.KeyCode.L then self:toggleLanguage()
 			elseif input.KeyCode==Enum.KeyCode.X then self:show(nil) end
 		end),
-		Input.InputChanged:Connect(function(input)
-			if self.contact==input then self.cb.drag("move",input.Position.X,input.Position.Y) end
-		end),
-		Input.InputEnded:Connect(function(input)
-			if self.contact==input then self:endTouch() end
-		end),
-		Input.WindowFocusReleased:Connect(function() self:endTouch() end),
 	}
 	screen.Destroying:Connect(function()
 		for _,c in ipairs(connections) do c:Disconnect() end

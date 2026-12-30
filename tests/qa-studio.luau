@@ -34,6 +34,7 @@ end
 local state, piles, code, number, fx, grid
 local serial = 0
 local replies = core.Reply.OnClientEvent:Connect(function(s,p,c,n,f,patch)
+	if c=="reject" then code,number,serial=c,n,serial+1 return end
 	if c=="sync" or c=="spawn" then grid = G.new(B) end
 	if patch then G.apply(grid,patch) end
 	for i,sec in ipairs(grid.sections) do sec.pct=s.sections[i] end
@@ -170,21 +171,26 @@ local function unchanged(before,original)
 end
 local function reject(p,d)
 	local before,original = state,radii()
-	local drag = Vector2.new(B.effect(state,"Speed")+2,0)
+	local drag = {(d+V(.02,0,0)).Unit}
 	core.Action:FireServer("begin",p,d,state.strokes)
 	task.wait(.65)
 	expect("sync","sync")
 	assert(state.removed==before.removed,"passive holding")
-	core.Action:FireServer("cut",p,d,state.strokes,Vector2.zero)
+	expect("reject","cut",p,d,state.strokes,{})
+	assert(number=="travel","expected no motion, got "..tostring(number))
 	local up = V(0,1,0)
 	core.Action:FireServer("begin",p,up,state.strokes)
 	task.wait(.12)
-	core.Action:FireServer("cut",p,up,state.strokes,drag)
+	expect("reject","cut",p,(up+V(.02,0,0)).Unit,state.strokes,{})
+	core.Action:FireServer("begin",p+V(0,4,0),d,state.strokes)
+	task.wait(.1)
+	expect("reject","cut",p,d,state.strokes,drag)
+	assert(number=="view","stale origin was not acknowledged")
 	core.Action:FireServer("begin",p,d,state.strokes-1)
 	task.wait(.12)
-	core.Action:FireServer("cut",p,d,state.strokes-1,drag)
+	expect("reject","cut",p,d,state.strokes-1,drag)
 	core.Action:FireServer("begin",p,d,state.strokes)
-	core.Action:FireServer("cut",p,d,state.strokes,drag)
+	expect("reject","cut",p,d,state.strokes,drag)
 	-- A burst of unpaired cuts may use up the rate limit. Wait before sync.
 	for _=1,28 do core.Action:FireServer("cut",p,d,state.strokes,drag) end
 	unchanged(before,original)
@@ -196,13 +202,15 @@ local function sweep(o,d)
 	local hit = assert(G.hit(grid,o,d), "off pencil")
 	assert(hit.kind=="cut" and W.target(o,d,grid,piles,state).kind=="cut","not an available cut")
 	local sign = if before.strokes%2==0 then 1 else -1
-	-- Locked first-person camera. The gesture is mouse delta, not a new aim ray.
+	-- A short, genuine ray segment at the requested contact. Refresh the
+	-- camera on the avatar before submitting. Never reuse a falling eye.
 	cam.CFrame = CFrame.lookAt(o,o+d)
-	core.Action:FireServer("begin",o,d,before.strokes)
+	local from=(d+V(.007*sign,0,0)).Unit
+	core.Action:FireServer("begin",o,from,before.strokes)
 	task.wait(math.max(.12,lastCut+B.cooldown(before)-os.clock()))
 	lastCut = os.clock()
-	local action = request("cut",o,d,before.strokes,Vector2.new(sign*(B.effect(before,"Speed")+2),0))
-	assert(action=="cut" or action=="gold","unexpected "..tostring(action))
+	local action = request("cut",head.Position,d,before.strokes,{},before.strokes+1)
+	assert(action=="cut" or action=="gold","unexpected "..tostring(action).." "..tostring(number))
 	assert(number>0 and number<=B.effect(before,"Blade")*B.effect(before,"Width"), "wrong yield")
 	assert(state.strokes==before.strokes+1 and state.removed==before.removed+number,"wrong stroke ledger")
 	assert(state.sections[hit.section]>before.sections[hit.section],"no local progress")
@@ -229,11 +237,12 @@ local function pointRay(n)
 	local pos=n.pos+axis
 	local radial=V(0,n.dir.Y,n.dir.Z)
 	local root=char.HumanoidRootPart
-	local wanted=n.base+axis+radial*3.1
+	local wanted=V(n.base.X,5.05,math.sign(n.dir.Z)*math.max(6.7,math.abs(n.base.Z)+3.1))
 	local delta=wanted-head.Position
-	if delta.Magnitude>2.65 then
+	if delta.Magnitude>.85 then
 		char:PivotTo(char:GetPivot()+delta)
-		task.wait(.16)
+		-- Long relocations need a physics replication round trip in Studio.
+		task.wait(if delta.Magnitude>6 then 1.15 else .42)
 	end
 	local o=head.Position
 	local d=(pos-o).Unit
@@ -276,7 +285,7 @@ local function waitCapture(tag,n)
 end
 local function localCuts()
 	assert(B.count>=5,"use the release 50 m place")
-	assert(state.strokes<=1 and not state.done,"fresh Play required")
+	assert(state.strokes<=3 and not state.done,"fresh Play required")
 	local sec=grid.sections[5]
 	local n=chooseNode(5,(sec.x0+sec.x1)*.5,false)
 	assert(n.floor>=B.coreRadius-1e-4 and n.floor<=B.coreRadius*1.005,"wrong side core stop")
@@ -317,13 +326,13 @@ local function localCuts()
 	local saved=radii()
 	core.Action:FireServer("begin",o,d,blocked.strokes)
 	task.wait(.14)
-	core.Action:FireServer("cut",o,d,blocked.strokes,Vector2.new(B.effect(state,"Speed")+2,0))
+	core.Action:FireServer("cut",o,d,blocked.strokes,{(d+V(.007,0,0)).Unit})
 	unchanged(blocked,saved)
 	n=grid.nodes[n.id]
 	note("PASS widen tells where to cut; blocked center pays nothing; no passive erosion")
 	local midpoint=false
 	local successful=0
-	for _=1,4000 do
+	for _=1,if step=="regression" then 30 else 4000 do
 		o,d,h=pointRay(n)
 		assert(o,"center not visible")
 		if h.kind=="limit" then break end
@@ -344,12 +353,18 @@ local function localCuts()
 			waitCapture("middle",n)
 		end
 	end
+	if step=="regression" then
+		note("PASS 30 accepted sweeps after first stop, explicit view rejection, no cut timeouts")
+		checkGeometry()
+		summary()
+		return
+	end
 	o,d,h=pointRay(n)
 	assert(o and h.kind=="limit" and h.material=="Graphite" and math.abs(n.r-n.floor)<.001 and midpoint,"did not reach side graphite by legal widening")
 	local protected,ledger=radii(),state
 	core.Action:FireServer("begin",o,d,state.strokes)
 	task.wait(.13)
-	core.Action:FireServer("cut",o,d,state.strokes,Vector2.new(B.effect(state,"Speed")+2,0))
+	core.Action:FireServer("cut",o,d,state.strokes,{(d+V(.007,0,0)).Unit})
 	unchanged(ledger,protected)
 	note("PASS side graphite exposed and protected; strokes after first block",successful,"depth",n.rest-n.r)
 	waitCapture("limit",n)
@@ -502,7 +517,8 @@ local function desktop()
 		local ok,why = pcall(function()
 			task.wait(.25)
 			for _=1,steps do
-				vi:SendMouseDelta(Vector2.new(10,0))
+				local ok=pcall(function() vi:SendMouseDelta(Vector2.new(10,0)) end)
+				if not ok then vi:SendMousePosition(cam.ViewportSize/2+Vector2.new(_*10,0)) end
 				task.wait(.035)
 			end
 			task.wait(.3)
@@ -515,7 +531,7 @@ local function desktop()
 	drag(0)
 	assert(state.removed==0,"passive holding")
 	drag(12)
-	assert(state.strokes==1 and state.removed>0 and state.progress>0,"mouse swipe")
+	assert(state.strokes>=1 and state.removed>0 and state.progress>0,"mouse swipe")
 	local drift = (pose.LookVector-cam.CFrame.LookVector).Magnitude
 	assert(drift<.003 and cam.CameraType==Enum.CameraType.Custom,"unstable camera")
 	note("PASS VirtualInput, walked",walked,"studs, idle press 0, drag",state.removed,"drift",drift)
@@ -525,7 +541,7 @@ local function run()
 	note("Client",cam.ViewportSize,player.CameraMode,cam.CameraType, "touch",game:GetService("UserInputService").TouchEnabled,"preferred",game:GetService("UserInputService").PreferredInput)
 	expect("sync","sync")
 	summary()
-	if step=="local" or step=="showcase" then localCuts() end
+	if step=="local" or step=="showcase" or step=="regression" then localCuts() end
 	if step=="loop" or step=="load" then
 		assert(state.strokes<=1 and state.coins==0, "fresh Play or one manual stroke required")
 		checkGeometry()

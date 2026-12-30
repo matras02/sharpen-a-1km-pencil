@@ -23,9 +23,12 @@ return function(B)
 		if state.done or not result then return cuts end
 		local key,amount,k=result.material,result.amount,result.section
 		if not cuts[key] or state.sections[k]>=result.percent or amount<1 then return cuts end
-		cuts[key]=amount
-		if key~="Graphite" and rng<B.goldChance then
-			cuts[key]-=1
+		if result.counts then
+			for band,qty in pairs(result.counts) do cuts[band]=qty end
+		else cuts[key]=amount end
+		if cuts.Wood+cuts.Paint>0 and rng<B.goldChance then
+			local replace=if cuts.Wood>0 then "Wood" else "Paint"
+			cuts[replace]-=1
 			cuts.Gold=1
 			state.gold+=1
 		end

@@ -5,23 +5,14 @@ local V,dot,cross,length,unit=vector.create,vector.dot,vector.cross,vector.magni
 local axis=V(0,5.2,0)
 local N=72
 G.lanes=N
-local function hex(j)
-	local k=j/(N/6)
-	local a=math.floor(k)*math.pi/3
-	local b=a+math.pi/3
-	local t=k%1
-	return V(0,math.sin(a)*(1-t)+math.sin(b)*t,math.cos(a)*(1-t)+math.cos(b)*t)
-end
-
--- Original rings, including the scalloped join between lacquer and cedar.
+-- Equal angular steps, with a tangent-continuous shoulder into a round barrel.
+-- The graphite and cedar share the same ring. No inner overlapping cylinder.
 local function profile(x,j)
-	local h=hex(j)
-	local w=math.sin(math.pi*(j%12)/12)
+	local a=2*math.pi*j/N
 	local at=x
-	if x==3.38 or x==3.55 then at+=.17*w+.035*math.cos(j*2.7) end
-	if x==14.7 or x==14.82 then at+=.32*w-.28*math.cos(j*math.pi/6) end
-	local f=math.clamp(1-(at-3.5)/11.5,0,1)
-	return V(at,0,0)+(h*(1-f)+unit(h)*f)*math.min(at*.4,6)
+	if x==14.7 or x==14.82 then at+=.29*math.sin(3*a)^2 end
+	local r=if at<=11 then at*.4 elseif at>=15 then 5.2 else 5.2-.05*(15-at)^2
+	return V(at,math.sin(a)*r,math.cos(a)*r)
 end
 local function setRadius(n,r)
 	n.r=math.clamp(r,n.floor,n.rest)
@@ -57,6 +48,7 @@ local function bounds(g,box)
 	box.lo,box.hi=low-eps,high+eps
 end
 local function updateBounds(g,patch)
+	g.revision=(g.revision or 0)+1
 	local changed={}
 	for i=1,#patch,2 do
 		for _,box in ipairs(g.nodes[patch[i]].boxes) do changed[box]=true end
@@ -105,9 +97,8 @@ end
 
 function G.new(B)
 	local g={B=B,nodes={},faces={},sections={},rows={},boxes={},strips={}}
-	-- Circumscribe the circular guard with the largest angular step of a hex side.
 	-- Even flat chords between neighbouring samples stay outside the protected core.
-	local stop=B.coreRadius/math.cos(.5*math.atan(1/(6*math.sqrt(3))))
+	local stop=B.coreRadius/math.cos(math.pi/N)
 	g.guard=stop
 	local function ring(x,k)
 		local row={x=x,section=k,index=#g.rows+1}
@@ -248,13 +239,27 @@ local function trace(g,o,d)
 	end
 	return which,best,u,v
 end
-function G.hit(g,origin,d,blade,width,needGuide)
+local function normalAt(g,node)
+	local sum=V(0,0,0)
+	for _,f in ipairs(node.faces) do
+		local a,b,c=g.nodes[f[1]].pos,g.nodes[f[2]].pos,g.nodes[f[3]].pos
+		sum+=cross(b-a,c-a)
+	end
+	return unit(sum)
+end
+
+function G.contact(g,origin,d)
 	local f,dist,u,v=trace(g,origin-axis,d)
 	if not f then return end
-	local point=origin+dist*d
 	local a,b,c=g.nodes[f[1]],g.nodes[f[2]],g.nodes[f[3]]
-	local normal=unit(cross(b.pos-a.pos,c.pos-a.pos))
 	local node=if 1-u-v>=math.max(u,v) then a elseif u>=v then b else c
+	return node,origin+dist*d,f,dist,u,v
+end
+function G.hit(g,origin,d,blade,width,needGuide)
+	local node,point,f,dist,u,v=G.contact(g,origin,d)
+	if not node then return end
+	local a,b,c=g.nodes[f[1]],g.nodes[f[2]],g.nodes[f[3]]
+	local normal=unit(normalAt(g,a)*(1-u-v)+normalAt(g,b)*u+normalAt(g,c)*v)
 	local section=f.section
 	local kind,edge=G.check(g,node.id,blade,width,needGuide)
 	local hidden
@@ -294,7 +299,7 @@ local function propose(g,n,blade,width)
 	local values,witness={},{}
 	local function visit(row)
 		-- Dot-product chord in undeformed pencil space follows the brush across
-		-- hex corners and wraps lane 71 -> 0 without a seam.
+		-- the round barrel and wraps lane 71 -> 0 without a seam.
 		local center=g.nodes[row[n.j]]
 		local span=math.min(N/2,math.ceil(half*15/math.max(.3,math.min(center.rest,n.rest))))
 		for dj=-span,math.min(span,N/2-1) do
@@ -472,13 +477,13 @@ function G.check(g,id,blade,width,needGuide)
 	return "widen",cache.edge
 end
 
-function G.cut(g,id,blade,width)
-	if G.check(g,id,blade,width,false)~="cut" then return end
+local function commit(g,id,blade,width,values)
 	local n=g.nodes[id]
 	local k=G.live(g,n)
 	local key=material(g,n)
 	local changed,sections,affected,collapses={},{},{},{}
 	local applied=0
+	local weights={Wood=0,Paint=0,Graphite=0}
 	local function sink(other,depth)
 		local dest=math.max(other.floor,other.rest-depth)
 		if dest>=other.r-EPS then return 0 end
@@ -489,10 +494,14 @@ function G.cut(g,id,blade,width)
 		if other.peer then affected[other.peer]=true end
 		return diff
 	end
-	for j,depth in pairs(g.preview.values) do
+	for j,depth in pairs(values) do
 		local other=g.nodes[j]
+		local band=material(g,other)
 		local diff=sink(other,depth)
-		if G.live(g,other) then applied+=diff end
+		if G.live(g,other) then
+			applied+=diff
+			weights[band]+=diff
+		end
 	end
 	local function pct(s)
 		return math.clamp((s.initial-volume(g.nodes,s.faces))/(s.initial-s.floorVolume),0,1)
@@ -514,7 +523,8 @@ function G.cut(g,id,blade,width)
 	-- A cleared section retains its smooth shoulder under adjacent live wood.
 	-- Only already-cleared interiors may settle as that shoulder is worked.
 	local loose={}
-	for i=math.max(1,k-3),math.min(#g.sections,k+3) do
+	for i=1,#g.sections do
+		if not (affected[i] or affected[i-1] or affected[i+1]) then continue end
 		local s=g.sections[i]
 		if s.pct==100 then
 			for _,j in ipairs(s.ids) do
@@ -533,7 +543,59 @@ function G.cut(g,id,blade,width)
 	table.clear(g.preview)
 	table.clear(g.guideView)
 	local amount=math.max(1,math.round(blade*width*math.min(1,applied/(g.B.cutDepth*blade*1.25))))
-	return {patch=patch,section=k,percent=g.sections[k].pct,sections=sections,
+	-- One reward budget per sweep, including strokes across a material seam.
+	local counts={Wood=0,Paint=0,Graphite=0}
+	local left=amount
+	for _,band in ipairs({"Graphite","Paint"}) do
+		if weights[band]>0 then
+			counts[band]=math.clamp(math.round(amount*weights[band]/applied),1,left)
+			left-=counts[band]
+			if left==0 then break end
+		end
+	end
+	counts.Wood=left
+	return {patch=patch,counts=counts,section=k,percent=g.sections[k].pct,sections=sections,
 		material=key,amount=amount,collapse=collapse,collapses=collapses}
+end
+
+function G.cut(g,id,blade,width)
+	if G.check(g,id,blade,width,false)~="cut" then return end
+	return commit(g,id,blade,width,g.preview.values)
+end
+
+-- Rays are sampled BEFORE changing any vertex. A maximum of individually legal
+-- depth fields is still slope-limited. Never stack brush depth on a turn or
+-- bridge through empty space. A blocked centre cannot erode its own rim.
+function G.sweep(g,origin,dirs,blade,width,eye)
+	local seen,values={},{}
+	local last,point
+	local function sample(o,d)
+		local n,p=G.contact(g,o,d)
+		if not n or seen[n.id] then return end
+		seen[n.id]=true
+		if G.check(g,n.id,blade,width,false)~="cut" then return end
+		last,point=n.id,p
+		for j,depth in pairs(g.preview.values) do
+			values[j]=math.max(values[j] or 0,depth)
+		end
+	end
+	local walk=(eye or origin)-origin
+	local total,along=0,0
+	for i=2,#dirs do total+=length(dirs[i]-dirs[i-1]) end
+	if total<g.B.minTravel or total>g.B.maxTravel then return end
+	sample(origin,dirs[1])
+	for i=2,#dirs do
+		local a,b=dirs[i-1],dirs[i]
+		-- At full reach the spacing is less than a quarter stud.
+		local segment=length(b-a)
+		local steps=math.ceil(segment/.018+length(walk)*segment/(total*.2))
+		for j=1,steps do
+			local t=j/steps
+			local o=origin+walk*((along+t*segment)/total)
+			sample(o,if j==steps then b else unit(a+(b-a)*t))
+		end
+		along+=segment
+	end
+	if last then return commit(g,last,blade,width,values),point end
 end
 return G

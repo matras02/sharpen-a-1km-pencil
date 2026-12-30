@@ -17,9 +17,9 @@ end
 function Pencil.new(g)
 	local model=C.model(workspace,"Sharpen • 01")
 	local raw={v={},f={},smoothingGroups={},c={
-		0x313347,0x494958,0x242638,0x53566A,0x3B3D51,
-		0xDD9451,0xEAA466,0xF9BF7F,0xEFAE70,0xFFCE8D,0xF5B371,
-		0xFFBB10,0xF6A709,0xFFD254,0xCB7737,0xFFE0A0,0x151720,0x292B36}}
+		0x353744,0x393B48,0x2F3241,0x383B48,0x343643,
+		0xEBAB71,0xEEB175,0xF1B379,0xF1B578,0xF4B779,0xEFB177,
+		0xFFBB10,0xF6A709,0xFFD254,0xDD975A,0xFFE0A0,0x151720,0x292B36}}
 	local rn=Random.new(870)
 	local grain,original={},{}
 	for j=0,G.lanes-1 do grain[j]=rn:NextInteger(1,6) end
@@ -30,9 +30,9 @@ function Pencil.new(g)
 		if x<=3.38 then k=1+grain[j]%5
 		elseif x==3.55 then k=15
 		elseif x==14.82 then k=16
-		elseif x>14.82 then k=if j%12==0 then 14 elseif j%12==11 then 13 else 12
-		elseif grain[j]==1 and g.nodes[f[3]].row%4==0 then k=7 end
-		raw.smoothingGroups[f.index]=if x>14.82 then 1+math.floor(j/12) else 0
+		elseif x>14.82 then k=12
+		end
+		raw.smoothingGroups[f.index]=0
 		original[f.index]=k
 		face(raw,f[1],f[2],f[3],k)
 	end
@@ -45,9 +45,51 @@ function Pencil.new(g)
 	local part,em,ids,center,triangles,colors=Mesh.build(raw,"Cut surface")
 	part:PivotTo(cf(0,half,0))
 	part.Parent=model
-	local tail=Mesh.clone("Tail",model,cf(0,half,0))
+	-- Turned ferrule and eraser. Matching the last body ring exactly keeps
+	-- the end closed without an intersecting cap.
+	local trim={v={},f={},smoothingGroups={},c={0x55606B,0xDFE6EF,0x9CA8B5,0xEE7879,0xF6807F,0xFA8D8B}}
+	local prev={}
+	for j=0,G.lanes-1 do prev[j]=vertex(trim,g.nodes[g.rows[#g.rows][j]].pos) end
+	local function band(x,r,color,group)
+		local row={}
+		for j=0,G.lanes-1 do
+			local a=j*2*math.pi/G.lanes
+			row[j]=vertex(trim,V(x,r*math.sin(a),r*math.cos(a)))
+		end
+		for j=0,G.lanes-1 do
+			local k=(j+1)%G.lanes
+			face(trim,prev[j],row[j],row[k],color)
+			face(trim,prev[j],row[k],prev[k],color)
+			table.insert(trim.smoothingGroups,group)
+			table.insert(trim.smoothingGroups,group)
+		end
+		prev=row
+	end
+	band(78.94,5.51,1,1)
+	band(79.17,5.57,2,1)
+	for _,x in ipairs({80.53,81.29,84.931,85.69}) do
+		band(x-.31,5.57,3,2)
+		band(x-.13,5.71,2,2)
+		band(x+.13,5.71,3,2)
+		band(x+.29,5.57,1,2)
+	end
+	band(86.6,5.57,3,2)
+	band(86.86,5.61,2,2)
+	band(87.04,5.3,1,2)
+	band(94.51,5.3,4,3)
+	band(95.27,5.12,5,3)
+	band(95.79,4.74,5,3)
+	band(96,4.04,6,3)
+	local endCap=vertex(trim,V(96,0,0))
+	for j=0,G.lanes-1 do
+		face(trim,prev[j],endCap,prev[(j+1)%G.lanes],6)
+		table.insert(trim.smoothingGroups,4)
+	end
+	local tail,keepTail=Mesh.build(trim,"Tail")
+	tail:PivotTo(cf(0,half,0))
+	tail.Parent=model
 	-- A fixed stamp, beyond the limit of the manual stage.
-	local stamp=C.part(model,"Grade",V(12,1.3,.018),cf(71.3,half+1.5,5.15)*rot(-math.pi/6,0,0),"FFB914")
+	local stamp=C.part(model,"Grade",V(12,1.3,.018),cf(71.3,half+1.5,5.01)*rot(-.293,0,0),"FFB914")
 	stamp.Transparency=1
 	C.label(stamp,"✦   01      /      HB     ✦","714027")
 	-- Invisible player colliders follow the two sides independently. Contact
@@ -85,13 +127,18 @@ function Pencil.new(g)
 	for i,row in ipairs(g.rows) do
 		if row.section>0 then stops[i]=solid() refit(row) end
 	end
-	-- Colour a material boundary per vertex, not per whole triangle: the
-	-- first contact with protected graphite is already visible at the centre.
+	-- The material belongs to the outward face. In particular a tip vertex
+	-- shared with cedar must not turn its cedar neighbour black after a cut.
+	local function exposed(id)
+		local n=g.nodes[id]
+		return not n.tip and n.r<=g.guard+.0001
+	end
 	local function shade(f,id)
 		local n=g.nodes[id]
-		if n.r==n.rest then return colors[original[f.index]] end
-		if n.tip or n.r<=g.guard+.0001 then return colors[17] end
-		if n.lacquer and n.r>n.rest-g.B.paintThickness+.0001 then return colors[13] end
+		if f.x<=3.38 then return colors[original[f.index]] end
+		if exposed(f[1]) and exposed(f[2]) and exposed(f[3]) then return colors[17] end
+		if n.r==n.rest or n.tip then return colors[original[f.index]] end
+		if n.lacquer and n.r>n.rest-g.B.paintThickness+.0001 then return colors[12] end
 		return colors[grain[n.j]+5]
 	end
 	-- One reusable world-space guide, with no collision or input target. It
@@ -111,7 +158,7 @@ function Pencil.new(g)
 	local corner=Instance.new("UICorner") corner.CornerRadius=UDim.new(1,0) corner.Parent=dot
 	local outline=Instance.new("UIStroke")
 	outline.Color=Color3.fromRGB(255,238,140) outline.Thickness=2.5 outline.Parent=dot
-	local api={keep={em,tail},guideUntil=0}
+	local api={keep={em,keepTail},guideUntil=0}
 	function api:guide(focus,enabled)
 		if not enabled then self.guideUntil=0
 		elseif focus.kind=="widen" and focus.edgeId then

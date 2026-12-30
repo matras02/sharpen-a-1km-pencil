@@ -16,14 +16,14 @@ local function fresh()
 	return {s=L.new(),grid=Surface.new(B),piles={},start=os.clock(),lastCut=-1,lastUse=-1,
 		lastRequest=os.clock(),tokens=18,scroll=0}
 end
-local function send(p,run,code,amount,fx)
+local function send(p,run,code,amount,fx,ticket)
 	local s=run.s
 	if not s.done then s.elapsed=math.floor(os.clock()-run.start) end
 	local patch=fx and fx.patch
 	if fx then fx.patch=nil end
 	if code=="sync" or code=="spawn" then patch=Surface.snapshot(run.grid) end
 	s.loose=s.removed-s.collected
-	Core.Reply:FireClient(p,s,run.piles,code,amount,fx,patch)
+	Core.Reply:FireClient(p,s,run.piles,code,amount,fx,patch,ticket)
 end
 local function spawnAt(p,char)
 	local root=char:WaitForChild("HumanoidRootPart",10)
@@ -51,17 +51,29 @@ local function goodView(head,o,d)
 	return typeof(o)=="Vector3" and typeof(d)=="Vector3" and (o-head.Position).Magnitude<3
 		and math.abs(d.Magnitude-1)<0.01
 end
-local function accept(p,verb,a,b,c,d)
+local function accept(p,verb,a,b,c,d,ticket,eye)
 	local run=sessions[p]
 	if not run then return end
 	local now=os.clock()
 	run.tokens=math.min(18,run.tokens+12*(now-run.lastRequest))
 	run.lastRequest=now
-	if run.tokens<1 then return end
+	local function reject(why)
+		run.stroke=nil
+		if verb=="begin" then run.denied=why
+		elseif verb=="cut" then
+			-- A small negative acknowledgement, never echo untrusted payloads.
+			Core.Reply:FireClient(p,nil,nil,"reject",why,nil,nil,if type(ticket)=="number" then ticket else 0)
+		end
+	end
+	if run.tokens<1 then
+		if verb=="begin" or verb=="cut" then reject("rate") end
+		return
+	end
 	run.tokens-=1
 	local s=run.s
 	if verb=="sync" then send(p,run,"sync") return end
 	if s.done then
+		if verb=="cut" then return reject("finished") end
 		if verb=="restart" then
 			sessions[p]=fresh()
 			if p.Character then spawnAt(p,p.Character) end
@@ -71,7 +83,7 @@ local function accept(p,verb,a,b,c,d)
 	local char=p.Character
 	local head=char and char:FindFirstChild("Head")
 	local hum=char and char:FindFirstChildOfClass("Humanoid")
-	if not head or not hum or hum.Health<=0 then return end
+	if not head or not hum or hum.Health<=0 then return reject("character") end
 	local grid=run.grid
 	if verb=="cancel" then run.stroke=nil run.shop=nil return end
 	if verb=="buy" then
@@ -84,34 +96,46 @@ local function accept(p,verb,a,b,c,d)
 		send(p,run,L.buy(s,a,b))
 		return
 	end
-	if not goodView(head,a,b) then run.stroke=nil return end
+	if not goodView(head,a,b) then return reject("view") end
 	if verb=="begin" then
-		run.stroke=nil
-		if run.shop or c~=s.strokes then return end
-		local hit=W.valid(a,b,grid,B.effect(s,"Blade"),B.effect(s,"Width"))
-		if hit then run.stroke={t=now,start=hit.point,section=hit.section,dir=b} end
+		run.stroke,run.denied=nil,nil
+		if run.shop or c~=s.strokes then return reject("sequence") end
+		run.stroke={t=now,origin=a,dir=b}
 	elseif verb=="cut" then
 		local active=run.stroke
-		run.stroke=nil
-		if not active or run.shop or c~=s.strokes or typeof(d)~="Vector2" then return end
-		local min=B.effect(s,"Speed")
-		if not (math.abs(d.X)>=min-1 and math.abs(d.X)<=min*2.5 and math.abs(d.Y)<min) then return end
-		local time=now-active.t
-		local hit=W.valid(a,b,grid,B.effect(s,"Blade"),B.effect(s,"Width"))
-		if not hit or hit.section~=active.section or (active.start-hit.point).Magnitude>3.8 or active.dir:Dot(b)<0.88 then return end
-		local point=hit.point
-		if time<0.045 or time>8 or now-run.lastCut<B.cooldown(s)*0.88 then return end
-		local result=Surface.cut(grid,hit.id,B.effect(s,"Blade"),B.effect(s,"Width"))
-		if not result then return end
+		local why=run.denied
+		run.stroke,run.denied=nil,nil
+		if not active then return reject(why or "begin") end
+		if run.shop or c~=s.strokes then return reject("sequence") end
+		if now-active.t<.045 or now-active.t>8 then return reject("duration") end
+		if now-run.lastCut<B.cooldown(s)*.88 then return reject("cooldown") end
+		if type(d)~="table" or #d>B.maxSamples then return reject("path") end
+		eye=eye or active.origin
+		if not goodView(head,eye,b) or (eye-active.origin).Magnitude>3.8 then return reject("eye") end
+		local dirs={active.dir}
+		local travel=0
+		for i=1,#d+1 do
+			local dir=if i<=#d then d[i] else b
+			if typeof(dir)~="Vector3" or not (math.abs(dir.Magnitude-1)<.001) then return reject("direction") end
+			local prev=dirs[i]
+			if prev:Dot(dir)<.88 then return reject("jump") end
+			travel+=(dir-prev).Magnitude
+			table.insert(dirs,dir)
+		end
+		if travel<B.minTravel or travel>B.maxTravel then return reject("travel") end
+		-- All contacts are recomputed from verified camera positions. Neither a
+		-- player walking with a still cursor nor a client-supplied hit can cut.
+		local result,point=Surface.sweep(grid,active.origin,dirs,B.effect(s,"Blade"),B.effect(s,"Width"),eye)
+		if not result then return reject("surface") end
 		run.lastCut=now
 		local before=s.removed
 		s.side=if a.Z<0 then -1 else 1
 		local yield=L.cut(s,random:NextNumber(),result)
 		local collapseList={}
-		for _,c in pairs(result.collapses) do table.insert(collapseList,c) end
-		local pos=Piles.add(run.piles,s.strokes,W.pilePoint(s.side,point),yield,W.maxPiles)
+		for _,entry in pairs(result.collapses) do table.insert(collapseList,entry) end
+		local pos,lead=Piles.add(run.piles,s.strokes,W.pilePoint(s.side,point),yield,W.maxPiles)
 		send(p,run,if yield.Gold>0 then "gold" else "cut",s.removed-before,
-			{point=point,deposit=pos,counts=yield,sign=math.sign(d.X),patch=result.patch,collapse=result.collapse,collapses=collapseList,section=hit.section})
+			{point=point,deposit=pos,lead=lead,counts=yield,patch=result.patch,collapse=result.collapse,collapses=collapseList,section=result.section},ticket)
 	elseif verb=="use" and now-run.lastUse>=0.13 then
 		run.stroke=nil
 		run.lastUse=now

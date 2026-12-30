@@ -55,6 +55,15 @@ local function compact(list,blockedAt)
 end
 
 function Piles.add(list,id,at,counts,max)
+	-- A sweep through the cedar/lead seam can yield both at once. Keep
+	-- black shavings separate, including after compaction and collection.
+	if black(counts) and counts.Wood+counts.Gold+counts.Paint>0 then
+		local other=table.clone(counts)
+		other.Graphite=0
+		local wood=Piles.add(list,id,at,other,max)
+		local lead=Piles.add(list,-id,at,{Graphite=counts.Graphite,Wood=0,Paint=0,Gold=0},max)
+		return wood,lead
+	end
 	local graphite=black(counts)
 	local nearest,best,blocked=nil,math.huge,false
 	for _,p in ipairs(list) do

@@ -20,6 +20,7 @@ end)
 local s,piles,code,n,serial = nil,nil,nil,nil,0
 local grid,fx
 local listener = core.Reply.OnClientEvent:Connect(function(state,list,action,amount,effects,patch)
+	if action=="reject" then code,n,serial=action,amount,serial+1 return end
 	if action=="sync" or action=="spawn" then grid = G.new(B) end
 	if patch then G.apply(grid,patch) end
 	for i,sec in ipairs(grid.sections) do sec.pct=state.sections[i] end
@@ -238,10 +239,11 @@ local function stroke(k)
 	local o,d,hit = workingRay(k)
 	local old = s
 	local sign = if old.strokes%2==0 then 1 else -1
-	core.Action:FireServer("begin",o,d,old.strokes)
+	local side=if math.abs(d.X)<.7 then V(1,0,0) else V(0,1,0)
+	core.Action:FireServer("begin",o,(d+side*(sign*.011)).Unit,old.strokes)
 	task.wait(math.max(.1,previous+B.cooldown(old)-os.clock()))
 	previous = os.clock()
-	local result = send("cut",o,d,old.strokes,Vector2.new(sign*(B.effect(old,"Speed")+2),0))
+	local result = send("cut",player.Character.Head.Position,d,old.strokes,{},old.strokes+1)
 	if result=="timeout" then
 		missed += 1
 		expect("sync","sync")
@@ -249,7 +251,7 @@ local function stroke(k)
 		assert(old.strokes==s.strokes and old.removed==s.removed,"cut reply missing after state changed")
 		return
 	end
-	assert(result=="cut" or result=="gold","unexpected "..tostring(result))
+	assert(result=="cut" or result=="gold","unexpected "..tostring(result).." "..tostring(n))
 	assert(n>0 and n<=B.effect(old,"Blade")*B.effect(old,"Width"),"stroke yield outside blade limits")
 	assert(s.removed==old.removed+n and s.strokes==old.strokes+1,"wrong stroke size")
 	assert(fx.section==k and s.sections[k]>old.sections[k],"no progress at contact")
@@ -295,7 +297,7 @@ local function run()
 	local final = s
 	core.Action:FireServer("begin",player.Character.Head.Position,camera.CFrame.LookVector,s.strokes)
 	task.wait(.25)
-	core.Action:FireServer("cut",player.Character.Head.Position,camera.CFrame.LookVector,s.strokes,Vector2.new(B.effect(s,"Speed"),0))
+	core.Action:FireServer("cut",player.Character.Head.Position,camera.CFrame.LookVector,s.strokes,{})
 	task.wait(1.05)
 	expect("sync","sync")
 	assert(s.strokes==final.strokes and s.elapsed==final.elapsed and s.done,"stage not frozen")

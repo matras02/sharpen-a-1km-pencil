@@ -90,7 +90,8 @@ return function()
 		for _,kind in ipairs(order) do
 			local qty=fx.counts[kind]
 			for i=1,math.min(3,math.ceil(qty/5)) do
-				local finish=fx.deposit+V(rng:NextNumber(-.89,.89),0,rng:NextNumber(-.7,.7))
+				local dest=if kind=="Graphite" and fx.lead then fx.lead else fx.deposit
+				local finish=dest+V(rng:NextNumber(-.89,.89),0,rng:NextNumber(-.7,.7))
 				local span=.36+math.sqrt(math.max(0,origin.Y)/50)+rng:NextNumber(-.1,.08)
 				local v=(finish-origin)/span-gravity*(.5*span)
 				launch(kind,origin,v,span,rng:NextNumber(.68,1.02),count*.025)

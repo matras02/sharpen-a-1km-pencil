@@ -14,9 +14,9 @@ B.sectionSize = 6
 B.studs = B.sectionSize * B.count
 B.coreRadius = 1.4
 B.collapse = 0.80
-B.cutDepth = .90 * (B.count * 5 / B.meters)
-B.brushRadius = 2.70 -- studs, in uncut surface coordinates
-B.brushUpgrade = .34
+B.cutDepth = .28 * (B.count * 5 / B.meters)
+B.brushRadius = 2.20 -- studs, in uncut surface coordinates
+B.brushUpgrade = .22
 B.paintThickness = .15
 B.startingCoins = 0
 B.startingLevels = { Blade = 0, Width = 0, Speed = 0, Bag = 0, Scoop = 0 }
@@ -29,18 +29,20 @@ B.order = { "Blade", "Width", "Speed", "Bag", "Scoop" }
 B.upgrades = {
 	Blade = { effects = { 4, 5, 6, 7 }, costs = { 780, 2950, 6800 } },
 	Width = { effects = { 3, 4, 5, 6 }, costs = { 810, 3150, 6950 } },
-	Speed = { effects = { 96, 82, 70, 60 }, costs = { 730, 2750, 5650 } },
+	Speed = { effects = { 265, 230, 200, 175 }, costs = { 730, 2750, 5650 } },
 	Bag = { effects = { 576, 960, 1536, 2304 }, costs = { 700, 2350, 4800 } },
 	Scoop = { effects = { 144, 288, 576, 1152 }, costs = { 650, 2000, 3950 } },
 }
-B.strokeIntervals = { 0.38, 0.32, 0.27, 0.23 }
+B.minTravel = .006 -- ray chord length (about 4 pixels at 1080p)
+B.maxTravel = 3.8
+B.maxSamples = 24
 
 function B.effect(state: { levels: { [string]: number } }, key: string): number
 	return B.upgrades[key].effects[state.levels[key] + 1]
 end
 
 function B.cooldown(state: { levels: { [string]: number } }): number
-	return B.strokeIntervals[state.levels.Speed + 1]
+	return B.effect(state,"Speed") / 1000
 end
 
 return B
