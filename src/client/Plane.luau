@@ -21,7 +21,9 @@ return function()
 		local desired
 		if dragging and hit.kind=="cut" then
 			local n=hit.normal
-			local tangent=(Vector3.xAxis-n*n.X).Unit
+			local tangent=Vector3.xAxis-n*n.X
+			if tangent.Magnitude<.01 then tangent=Vector3.zAxis-n*n.Z end
+			tangent=tangent.Unit
 			if tangent:Dot(cam.CFrame.RightVector)<0 then tangent=-tangent end
 			local p=hit.point+n*.115+tangent*offset
 			desired=CFrame.lookAt(p,p-tangent,n)

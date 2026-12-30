@@ -2,23 +2,23 @@
 -- All quantities are integer shaving units. A single unit occupies one bag slot.
 -- Effects include level zero. Costs are indexed by the level being purchased.
 local B = {}
-B.studs = 60
-B.meters = 16.8
-B.total = 40320
+-- Represented workload. Geometry and the two ends of the pencil stay fixed.
+B.stageMeters = 50
+B.testMode = false
+B.testMeters = 5
+B.meters = if B.testMode then B.testMeters else B.stageMeters
+assert(B.meters > 0, "Stage length must be positive")
+B.count = math.clamp(math.ceil(B.meters / 5), 1, 10)
+B.sectionStart = 1.8
+B.sectionSize = 6
+B.studs = B.sectionSize * B.count
+B.coreRadius = 1.4
+B.collapse = 0.80
+B.cutDepth = .80 * (B.count * 5 / B.meters)
+B.paintThickness = .15
 B.startingCoins = 0
 B.startingLevels = { Blade = 0, Width = 0, Speed = 0, Bag = 0, Scoop = 0 }
 
--- A pass crosses the painted face, exposed cedar and the graphite seam.
--- Keep the physical sequence here, independent of the order used by a scoop.
-B.layers = {
-	{ material = "Paint", units = 72 },
-	{ material = "Wood", units = 252 },
-	{ material = "Graphite", units = 36 },
-}
-B.slice = 0
-for _, layer in B.layers do
-	B.slice += layer.units
-end
 B.goldChance = 0.02 -- one bonus shaving instead of one ordinary unit per lucky stroke
 B.prices = { Wood = 1, Paint = 2, Graphite = 4, Gold = 90 }
 B.pickupOrder = { "Gold", "Graphite", "Paint", "Wood" }
@@ -41,22 +41,4 @@ function B.cooldown(state: { levels: { [string]: number } }): number
 	return B.strokeIntervals[state.levels.Speed + 1]
 end
 
--- Interleave the three components within a pass. At either seam the tool catches more of that layer.
-B.stride = 107
-B.seamFraction = 0.55
-function B.material(index: number, contact: string?): string
-	local offset = ((index - 1)*B.stride) % B.slice
-	if (contact=="Paint" or contact=="Graphite") and (index*47)%100 < 100*B.seamFraction then
-		return contact
-	end
-	for _, layer in B.layers do
-		if offset < layer.units then
-			return layer.material
-		end
-		offset -= layer.units
-	end
-	error("Invalid material cycle")
-end
-
 return B
-

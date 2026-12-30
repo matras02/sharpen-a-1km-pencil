@@ -11,30 +11,33 @@ return function(B)
 	function L.new()
 		return {
 			removed = 0, strokes = 0, gold = 0,
+			sections = table.create(B.count,0), finished = 0, active = 1, side = 1, progress = 0, done = false,
 			coins = B.startingCoins, earned = 0, sold = 0,
 			inventory = empty(), used = 0, collected = 0,
 			levels = table.clone(B.startingLevels),
 		}
 	end
 
-	function L.cut(state, rng, contact)
-		local cuts = empty()
-		local amount = math.min(B.total - state.removed, B.effect(state, "Blade") * B.effect(state, "Width"))
-		if amount <= 0 or state.done then
-			return cuts
+	function L.cut(state,rng,result)
+		local cuts=empty()
+		if state.done or not result then return cuts end
+		local key,amount,k=result.material,result.amount,result.section
+		if not cuts[key] or state.sections[k]>=result.percent or amount<1 then return cuts end
+		cuts[key]=amount
+		if key~="Graphite" and rng<B.goldChance then
+			cuts[key]-=1
+			cuts.Gold=1
+			state.gold+=1
 		end
-
-		-- Account for strokes that straddle a material seam or end partway.
-		for i = 1, amount do
-			local key = B.material(state.removed + i, contact)
-			if i == 1 and rng < B.goldChance then
-				key = "Gold"
-			end
-			cuts[key] += 1
-		end
-		state.removed += amount
-		state.strokes += 1
-		state.gold += cuts.Gold
+		state.removed+=amount
+		state.strokes+=1
+		state.sections[k]=result.percent
+		state.active=k
+		if result.percent==100 then state.finished+=1 end
+		state.done=state.finished==B.count
+		local total=0
+		for _,pct in ipairs(state.sections) do total+=pct end
+		state.progress=total/(100*B.count)
 		return cuts
 	end
 
@@ -100,4 +103,3 @@ return function(B)
 
 	return L
 end
-

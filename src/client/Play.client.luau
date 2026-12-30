@@ -14,12 +14,13 @@ local state,piles,hud,focus=nil,{},nil,{kind="aim"}
 local mobile=input.TouchEnabled and input.PreferredInput==Enum.PreferredInput.Touch
 local feedback=require(script.Parent.Feedback)()
 pcall(function() game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Chat,false) end)
-local pencil=require(script.Parent.Pencil).new()
+local grid=require(core:WaitForChild("Surface")).new(B)
+local pencil=require(script.Parent.Pencil).new(grid)
 local carts=require(script.Parent.Carts)()
 local chips=require(script.Parent.Shavings)()
 local plane=require(script.Parent.Plane)()
 local lastSend,hold,last,requested= -1,nil,nil,nil
-local tip=0
+local cartPose
 local opening=true
 local function send(...)
 	core.Action:FireServer(...)
@@ -127,9 +128,9 @@ local function character(c)
 end
 player.CharacterAdded:Connect(character)
 if player.Character then task.spawn(character,player.Character) end
-core.Reply.OnClientEvent:Connect(function(s,list,code,n,fx)
+core.Reply.OnClientEvent:Connect(function(s,list,code,n,fx,patch)
 	state,piles=s,list
-	tip=W.tip(s,B)
+	if patch then pencil:apply(patch,s.sections,code=="spawn" or code=="sync") end
 	if code=="spawn" then
 		finish(false)
 		requested=nil
@@ -137,19 +138,24 @@ core.Reply.OnClientEvent:Connect(function(s,list,code,n,fx)
 		opening=true
 	end
 	hud:update(s)
-	pencil:update(tip,fx,B.effect(s,"Width"),B.effect(s,"Blade"))
-	carts.model:PivotTo(cf(tip,0,0))
+	local pose=W.cart(s)
+	if pose~=cartPose then carts.model:PivotTo(pose) cartPose=pose end
 	chips:sync(list)
 	if fx then
 		local from=if last and (last-fx.point).Magnitude<3 then last else fx.point+v(0,.35,if fx.point.Z<0 then -.3 else .3)
 		chips:burst(fx,from)
 		last,requested=nil,nil
-		if s.done then finish(false) elseif hold then startPass() end
+		if s.done then finish(false)
+		elseif hold then
+			local p,d=view()
+			focus=W.target(p,d,grid,piles,s)
+			if focus.kind=="cut" then startPass() else finish(false) end
+		end
 	end
 	if code=="shop" then hud:openShop()
 	elseif code~="spawn" and code~="sync" then
 		feedback(code)
-		hud:notify(code,n)
+		if fx and fx.collapse then hud:notify("collapse",fx.section) else hud:notify(code,n) end
 	end
 end)
 input.InputBegan:Connect(function(i,handled)
@@ -174,7 +180,7 @@ run:BindToRenderStep("Pencil.Contact",Enum.RenderPriority.Camera.Value+2,functio
 	local modal=hud:isModal()
 	input.MouseIconEnabled=modal
 	if opening then
-		cam.CFrame=CFrame.lookAt(head.Position,v(tip+5.25,4.6,0))
+		cam.CFrame=CFrame.lookAt(head.Position,v(W.spawnPoint(state).X-.75,4.6,0))
 		opening=false
 	end
 	if hold and hold.mouse then
@@ -182,14 +188,14 @@ run:BindToRenderStep("Pencil.Contact",Enum.RenderPriority.Camera.Value+2,functio
 		cam.CFrame=cf(head.Position)*hold.rotation
 	end
 	local p,d=view()
-	focus=W.target(p,d,tip,piles)
+	focus=W.target(p,d,grid,piles,state)
 	if requested and os.clock()-requested>1 then
 		requested=nil
 		finish(true)
 		send("sync")
 	end
 	local progress=if hold then math.clamp(hold.dx/B.effect(state,"Speed"),-1,1) else 0
-	hud:target(focus.kind,math.abs(progress),if focus.x then W.material(focus.x) else nil)
+	hud:target(focus.kind,math.abs(progress),focus.material,focus.section,focus.depth)
 	chips:target(if focus.kind=="pile" and not modal then focus.id else nil)
 	chips:step(dt)
 	plane:step(dt,cam,focus,hold~=nil,progress*1.1,not modal and not state.done,B.effect(state,"Width"),head.AssemblyLinearVelocity.Magnitude)

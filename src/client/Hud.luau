@@ -128,19 +128,34 @@ function Hud:t(key,...)
 	return Locale(self.language,key,...)
 end
 
-function Hud:length(amount)
-	local value = ("%.2f"):format(self.B.meters * amount / self.B.total)
-	if amount > 0 and value == "0.00" then value = "<0.01" end
+local function letter(index)
+	return string.char(64+index)
+end
+
+function Hud:length(meters)
+	local value = ("%.2f"):format(meters)
+	if meters > 0 and value == "0.00" then value = "<0.01" end
 	if self.language == "ru" then value = value:gsub("%.",",") end
 	return value.." "..self:t("m")
 end
 
+function Hud:percentage(amount)
+	local text = ("%.1f%%"):format(amount)
+	return self.language=="ru" and text:gsub("%.",",") or text
+end
+
 local function paintReticle(self)
-	local active = self.kind == "cut" or self.kind == "pile" or self.kind == "sell" or self.kind == "shop"
+	-- A cut flash must not turn a blocked target green after the pointer moves.
+	if self.flash and self.kind~="cut" then
+		self.flash:Cancel()
+		self.dot.Size = px(7,7)
+	end
+	local blocked = self.kind=="limit" or self.kind=="spent"
+	local active = blocked or self.kind == "cut" or self.kind == "pile" or self.kind == "sell" or self.kind == "shop"
 	self.reticle.Visible = not self.page and not self.state.done
 	self.reticle.Size = px(active and 18 or 10, active and 18 or 10)
 	self.dot.Visible = active
-	self.dot.BackgroundColor3 = self.kind == "shop" and C.coral or self.kind == "pile" and C.amber or C.mint
+	self.dot.BackgroundColor3 = (blocked or self.kind=="shop") and C.coral or self.kind=="pile" and C.amber or C.mint
 end
 
 function Hud:endTouch()
@@ -169,24 +184,36 @@ function Hud:mount()
 	local bagW = narrow and math.min(154,math.floor((w-pad*2-8)*.5)) or 156
 	local bagX = narrow and w-pad-bagW or langX-8-bagW
 	local moneyX = (narrow and langX or bagX)-8-moneyW
-	local stageW = math.min(small and 191 or 248,moneyX-pad-8)
-	local stageH = small and 54 or 72
+	local stageW = math.min(small and 228 or 300,moneyX-pad-8)
+	local stageH = small and 74 or 96
 	local panel = box(hud,"Stage",pad,pad,stageW,stageH,C.ink,14)
-	local valueW = math.floor(stageW*.59)
-	self.distance = label(panel,"",11,small and 4 or 7,valueW-11,small and 26 or 32,small and 18 or 23,C.white,nil,heavy)
-	self.percent = label(panel,"",valueW,small and 6 or 11,stageW-valueW-10,24,small and 14 or 16,C.amber,right)
-	local scale = stageW - 24
-	self.progress = meter(panel,12,stageH-(small and 17 or 24),scale,small and 6 or 8,C.amber)
-	for i=1,9 do box(self.progress.Parent,"Mark",scale*i/10,0,2,4,C.ink) end
+	self.compact = stageW < 205
+	local inset = small and 8 or 12
+	local width = stageW - 2*inset
+	local valueW = math.floor(width*(self.compact and .68 or .58))
+	self.distance = label(panel,"",inset,4,valueW,small and 22 or 30,small and 15 or 19,C.white,nil,heavy)
+	self.percent = label(panel,"",inset+valueW,small and 4 or 7,width-valueW,small and 22 or 24,small and 13 or 16,C.amber,right)
+	-- The slots follow the pencil from tip to eraser, even when cut out of order.
+	self.sectionBars = {}
+	local slot = width/self.B.count
+	for i=1,self.B.count do
+		local x = inset+(i-1)*slot
+		self.sectionBars[i] = {
+			name=label(panel,letter(i),x,small and 25 or 34,slot,small and 16 or 19,small and 12 or 14,C.dim,center),
+			bar=meter(panel,x+1,small and 43 or 56,slot-2,small and 5 or 7,C.amber),
+		}
+	end
+	self.sectionText = label(panel,"",inset,small and 50 or 66,width*.5,small and 19 or 23,small and 13 or 15,C.amber)
+	self.goal = label(panel,"",inset+width*.5,small and 50 or 66,width*.5,small and 19 or 23,small and 13 or 15,C.dim,right)
 	self.coins = wallet(hud,moneyX,pad,moneyW)
 	local lang = button(hud,"Language",langX,pad,langW,48,C.ink,function() self:toggleLanguage() end)
 	label(lang,(self.touch and "" or "L   ")..self.language:upper(),3,10,langW-6,28,15,C.white,center)
-	local bag = button(hud,"Bag",bagX,narrow and pad+61 or pad,bagW,48,C.ink,function() self:toggleBag() end)
+	local bag = button(hud,"Bag",bagX,narrow and pad+stageH+7 or pad,bagW,48,C.ink,function() self:toggleBag() end)
 	icon(bag,"bag",9,10)
 	self.load = label(bag,"",39,5,bagW-47,22,15,C.white,center)
 	self.capacity = meter(bag,39,32,bagW-49,5,C.mint)
 	local planeW = small and math.min(138,bagW) or 166
-	local planeY = small and pad+61 or h-pad-48
+	local planeY = small and pad+stageH+7 or h-pad-48
 	local plane = box(hud,"Tool",pad,planeY,planeW,small and 42 or 48,C.ink,12)
 	icon(plane,"plane",9,small and 9 or 12)
 	label(plane,self:t("plane"),38,small and 8 or 11,planeW-47,26,15,C.white,center)
@@ -228,6 +255,8 @@ function Hud:mount()
 	self.noticeY = actionY-44
 	self.noticeX = actionX+math.floor(actionW/2)
 	self.cached = nil
+	self.shown = {}
+	self.progressValue = nil
 	self:refresh()
 	self:drawMenu()
 end
@@ -257,21 +286,58 @@ function Hud:lesson()
 	return self:t("loose",s.loose)
 end
 
-function Hud:target(kind,progress,material)
-	self.kind,self.material = kind,material
+function Hud:selectSection(index)
+	local s,shown = self.state,self.shown
+	local amount = s.sections[index]
+	if shown.index==index and shown.amount==amount and shown.finished==s.finished then return end
+	if shown.index and shown.index~=index then
+		local previous = self.sectionBars[shown.index]
+		previous.name.TextColor3 = previous.amount==100 and C.mint or C.dim
+	end
+	shown.index,shown.amount,shown.finished = index,amount,s.finished
+	local complete = amount==100
+	local color = complete and C.mint or C.amber
+	self.sectionBars[index].name.TextColor3 = color
+	self.sectionText.TextColor3 = color
+	if complete then
+		self.sectionText.Text = self:t("cleared",letter(index))
+		self.goal.Text = self:t("finished",s.finished,self.B.count)
+	else
+		local threshold = math.round(self.B.collapse*100)
+		local pct = self:percentage(math.min(amount,threshold-.1))
+		self.sectionText.Text = self.compact and (letter(index).." · "..pct) or self:t("section",letter(index),pct)
+		self.goal.Text = self:t("threshold",threshold)
+	end
+end
+
+function Hud:nextSection(index)
+	local sections = self.state.sections
+	for step=1,#sections-1 do
+		if sections[index+step] and sections[index+step]<100 then return self:t("towardEnd",letter(index+step)) end
+		if sections[index-step] and sections[index-step]<100 then return self:t("towardTip",letter(index-step)) end
+	end
+	return self:t("aim")
+end
+
+function Hud:target(kind,progress,material,sectionIndex,depth)
+	local deep = kind=="cut" and (depth or 0)>=.75
+	local same = self.cached==kind and self.material==material and self.sectionIndex==sectionIndex and self.deep==deep
+	self.kind,self.material,self.sectionIndex,self.depth,self.deep = kind,material,sectionIndex,depth,deep
 	if not self.state or not self.hud or self.page then return end
 	local p = math.floor(math.clamp(progress or 0,0,1)*100)
 	if self.progressValue ~= p then
 		self.progressValue = p
 		fill(self.dragBar,p*.01)
 	end
-	if self.cached == kind and material == self.previousMaterial then return end
-	self.cached,self.previousMaterial = kind,material
+	if same then return end
+	self.cached = kind
+	local s = self.state
+	local index = math.clamp(sectionIndex or s.active or 1,1,self.B.count)
+	self:selectSection(index)
 	paintReticle(self)
 	local action = kind == "pile" or kind == "sell" or kind == "shop"
 	local key = kind == "shop" and "openShop" or kind
 	if kind == "cut" and self.touch then key = "touch" end
-	local s = self.state
 	local full = s.used >= self.B.effect(s,"Bag")
 	local caption = self:lesson()
 	local tint = C.mint
@@ -283,14 +349,30 @@ function Hud:target(kind,progress,material)
 	elseif kind=="shop" then
 		caption = self:t("plane").."   /   "..self:t("collection")
 		tint = C.coral
-	elseif kind=="cut" and material and (s.strokes>0 or not self.touch) then
-		caption = self:t(material).."   /   "..caption
+	elseif kind=="cut" then
+		if deep then
+			caption = self:t("deep")
+			tint = C.amber
+		elseif material and (s.strokes>0 or not self.touch) then
+			caption = self:t(material).."   /   "..caption
+		end
 	end
-	if full and kind~="sell" and kind~="shop" and kind~="pile" then
+	if full and not action then
 		caption = self:t("full").."   /   "..self:t("toSell")
 		tint = C.coral
 	end
-	if not action and kind~="cut" then
+	if kind=="limit" then
+		caption = self:t(s.sections[index]>=self.B.collapse*50 and "otherSide" or "edges")
+		tint = C.coral
+	elseif kind=="spent" then
+		if sectionIndex and s.sections[index]==100 then
+			caption = self:nextSection(index)
+		else
+			key = "aim"
+			caption = self.B.count==1 and self:t("singleSection") or self:t("orientation",letter(self.B.count))
+		end
+		tint = C.amber
+	elseif not action and kind~="cut" then
 		local untouched=true
 		for _,lv in pairs(s.levels) do if lv>0 then untouched=false end end
 		if full then
@@ -321,22 +403,38 @@ end
 
 function Hud:refresh()
 	if not self.hud or not self.state then return end
-	local s = self.state
-	local ratio = s.removed/self.B.total
-	self.distance.Text = self:length(self.B.total-s.removed)
-	local percentage = ("%.1f%%"):format(s.done and 100 or math.min(ratio*100,99.9))
-	self.percent.Text = self.language=="ru" and percentage:gsub("%.",",") or percentage
-	fill(self.progress,ratio)
-	self.coins.Text = tostring(s.coins)
+	local s,shown = self.state,self.shown
+	-- Metres express remaining work. Shavings exclude the material that collapsed.
+	local ratio = s.done and 1 or s.progress
+	if shown.ratio~=ratio then
+		shown.ratio = ratio
+		self.distance.Text = self:t("remaining",self:length(self.B.meters*(1-ratio)))
+		local percent = s.done and "100%" or self:percentage(math.min(ratio*100,99.9))
+		self.percent.Text = self.compact and percent or self:t("stage",percent)
+	end
+	for i,entry in ipairs(self.sectionBars) do
+		local amount = s.sections[i]
+		if entry.amount~=amount then
+			entry.amount = amount
+			entry.bar.BackgroundColor3 = amount==100 and C.mint or C.amber
+			entry.name.TextColor3 = amount==100 and C.mint or i==shown.index and C.amber or C.dim
+			fill(entry.bar,amount*.01)
+		end
+	end
+	if shown.coins~=s.coins then
+		shown.coins = s.coins
+		self.coins.Text = tostring(s.coins)
+	end
 	local cap = self.B.effect(s,"Bag")
-	local color = s.used >= cap and C.coral or s.used >= cap*.85 and C.amber or C.mint
-	self.load.Text = (self.touch and "" or "B   ")..s.used.." / "..cap
-	self.capacity.BackgroundColor3 = color
-	self.load.TextColor3 = s.used>=cap and C.coral or C.white
-	fill(self.capacity,s.used/cap)
+	if shown.used~=s.used or shown.cap~=cap then
+		shown.used,shown.cap = s.used,cap
+		self.load.Text = (self.touch and "" or "B   ")..s.used.." / "..cap
+		self.capacity.BackgroundColor3 = s.used >= cap and C.coral or s.used >= cap*.85 and C.amber or C.mint
+		self.load.TextColor3 = s.used>=cap and C.coral or C.white
+		fill(self.capacity,s.used/cap)
+	end
 	self.cached = nil
-	self.progressValue = nil
-	self:target(self.kind,0,self.material)
+	self:target(self.kind,0,self.material,self.sectionIndex,self.depth)
 end
 
 local function tween(obj,duration,props)
@@ -346,17 +444,31 @@ end
 function Hud:notify(code,n,material)
 	if not self.hud or not self.state or self.state.done then return end
 	if code=="cut" then
-		self.dot.Size = px(15,15)
-		self.dot.BackgroundColor3 = C.amber
-		tween(self.dot,.22,{Size=px(7,7),BackgroundColor3=C.mint})
+		if self.kind=="cut" then
+			if not self.flash then
+				self.flash = Tween:Create(self.dot,TweenInfo.new(.22,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),
+					{Size=px(7,7),BackgroundColor3=C.mint})
+			end
+			self.flash:Cancel()
+			self.dot.Size = px(15,15)
+			self.dot.BackgroundColor3 = C.amber
+			self.flash:Play()
+		end
 		if os.clock()<(self.priorityUntil or 0) then return end
 	else
 		self.priorityUntil = os.clock()+1.35
 	end
 	local quick = code=="cut"
-	local positive = code=="bought" or code=="sold" or code=="collected"
+	local positive = code=="bought" or code=="sold" or code=="collected" or code=="collapse"
 	local color = code=="gold" and C.amber or (positive or quick) and C.jade or C.red
-	local txt = quick and ("+"..tostring(n or 0).."   "..self:t("inventory")) or self:t(code,n or 0)
+	local txt
+	if quick then
+		txt = "+"..tostring(n or 0).."   "..self:t("inventory")
+	elseif code=="collapse" then
+		txt = self:t("collapse",letter(n)).."   /   "..self:t("finished",self.state.finished,self.B.count)
+	else
+		txt = self:t(code,n or 0)
+	end
 	if code=="collected" and self.state.used>=self.B.effect(self.state,"Bag") then
 		txt ..= "   /   "..self:t("full")
 	end
@@ -438,7 +550,7 @@ function Hud:summaryRows(body,w)
 	local s = self.state
 	local elapsed = math.floor(s.elapsed)
 	local rows = {
-		{"length",self:length(s.removed)},
+		{"length",self:length(self.B.meters)},
 		{"time",("%02d:%02d"):format(math.floor(elapsed/60),elapsed%60)},
 		{"strokes",s.strokes},
 		{"collectedStat",s.collected},

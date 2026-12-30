@@ -6,7 +6,7 @@ local cache={}
 local V=Vector3.new
 function Mesh.build(raw,name)
 	local em=assert(AS:CreateEditableMesh(),"Mesh memory budget exhausted")
-	local colors,ids={},{}
+	local colors,ids,faces={},{},{}
 	local min,max=V(1e6,1e6,1e6),-V(1e6,1e6,1e6)
 	for i,n in ipairs(raw.c) do
 		colors[i]=em:AddColor(Color3.fromRGB(math.floor(n/65536)%256,math.floor(n/256)%256,n%256),1)
@@ -22,6 +22,7 @@ function Mesh.build(raw,name)
 	for i=1,#raw.f,4 do
 		local a,b,c,k=raw.f[i],raw.f[i+1],raw.f[i+2],raw.f[i+3]
 		local face=em:AddTriangle(ids[a],ids[b],ids[c])
+		faces[#faces+1]=face
 		local color=colors[k]
 		em:SetFaceColors(face,{color,color,color})
 		local normal=em:AddNormal()
@@ -38,7 +39,7 @@ function Mesh.build(raw,name)
 	part.Material=Enum.Material.SmoothPlastic
 	part.Name=name
 	part.PivotOffset=CFrame.new(-center)
-	return part,em,ids,center
+	return part,em,ids,center,faces,colors
 end
 function Mesh.clone(name,parent,pose,scale)
 	if not cache[name] then

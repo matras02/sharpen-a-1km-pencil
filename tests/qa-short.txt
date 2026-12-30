@@ -1,0 +1,42 @@
+Client 749, 388 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 30 strokes 0 removed 0 piles 0 loose 0 bag 0 sold 0 gold 0 coins 0 blade 0 done false progress 0.000% sections 0 of 1
+PASS hold, zero movement, upward aim, stale sequence, instant stroke, cut spam
+Before valid work: n=112, 1.87s, 60.0 FPS, p95 18.0 ms, worst 31.4 ms
+PASS isolated contact 361 unchanged remote vertices 1188 section 1 2.8229915925825244
+PASS depth limit at 0.7008059918781148 strokes 2 no extra yield
+PASS widened pit at 289 section 1 5.322580608870176
+Local cuts: n=96, 1.60s, 60.0 FPS, p95 18.3 ms, worst 22.0 ms
+Rendered tip x=0.0000, body end x=78.85, 1441 vertices verified
+t 33 strokes 3 removed 31 piles 2 loose 31 bag 0 sold 0 gold 0 coins 0 blade 0 done false progress 5.323% sections 0 of 1
+
+[QA +0.1s] start 5 m 1 sections progress 0.05322580608870176 cooldown 0.38
+[QA +0.6s] 13.06% strokes 5 piles 2 loose 55
+[QA +0.6s] n=37 span=0.6s fps=59.9 p95=18.4ms max=24.0ms
+[QA +2.2s] 22.39% strokes 9 piles 2 loose 103
+[QA +2.2s] n=92 span=1.5s fps=60.1 p95=18.4ms max=22.4ms
+[QA +4.1s] 30.15% strokes 14 piles 2 loose 163
+[QA +4.1s] n=115 span=1.9s fps=60.0 p95=18.2ms max=23.1ms
+[QA +8.1s] 40.97% strokes 24 piles 3 loose 252
+[QA +8.1s] n=243 span=4.1s fps=60.0 p95=18.3ms max=22.1ms
+[QA +9.6s] 50.17% strokes 28 piles 3 loose 300
+[QA +9.6s] n=92 span=1.5s fps=60.0 p95=18.3ms max=21.6ms
+[QA +13.1s] 60.54% strokes 37 piles 4 loose 379
+[QA +13.1s] n=207 span=3.5s fps=60.0 p95=18.5ms max=22.1ms
+[QA +16.4s] 70.41% strokes 45 piles 5 loose 475
+[QA +16.4s] n=198 span=3.3s fps=60.0 p95=18.4ms max=27.1ms
+[QA +20.2s] PASS collapse 1 79.316% -> 80.234% -> 100%
+[QA +20.2s] 100.00% strokes 55 piles 5 loose 595
+[QA +20.2s] n=230 span=3.8s fps=60.0 p95=18.3ms max=21.9ms
+[QA +21.6s] PASS final 595 strokes 55 gold 0 taken 0 earned 0 elapsed 54 sales 0 pickups 0 upgrades 0
+[QA +21.6s] peak piles 5 peak loose 595 request timeouts 0 overlay still visible after X 0
+[QA +21.6s] PASS completion screen. Inspect and click Restart to test the next session.
+Client 749, 388 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 54 strokes 55 removed 595 piles 5 loose 595 bag 0 sold 0 gold 0 coins 0 blade 0 done true progress 100.000% sections 1 of 1
+PASS black graphite pieces on desk 21
+Client 749, 388 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 54 strokes 55 removed 595 piles 5 loose 595 bag 0 sold 0 gold 0 coins 0 blade 0 done true progress 100.000% sections 1 of 1
+Rendered tip x=0.0000, body end x=78.85, 1441 vertices verified
+Client 749, 388 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 0 strokes 0 removed 0 piles 0 loose 0 bag 0 sold 0 gold 0 coins 0 blade 0 done false progress 0.000% sections 0 of 1
+Rendered tip x=0.0000, body end x=78.85, 1441 vertices verified
+PASS reset, spawn and clean HUD

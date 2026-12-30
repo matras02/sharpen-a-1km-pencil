@@ -5,6 +5,7 @@ if preview then preview:Destroy() end
 require(Core.Desk)()
 local B=require(Core.Balance)
 local W=require(Core.Work)
+local Surface=require(Core.Surface)
 local L=require(script.Parent.Ledger)(B)
 local Piles=require(script.Parent.Piles)
 local sessions={}
@@ -12,15 +13,17 @@ local random=Random.new()
 local V=Vector3.new
 
 local function fresh()
-	return {s=L.new(),piles={},start=os.clock(),lastCut=-1,lastUse=-1,
+	return {s=L.new(),grid=Surface.new(B),piles={},start=os.clock(),lastCut=-1,lastUse=-1,
 		lastRequest=os.clock(),tokens=18,scroll=0}
 end
 local function send(p,run,code,amount,fx)
 	local s=run.s
 	if not s.done then s.elapsed=math.floor(os.clock()-run.start) end
-	s.done = s.removed>=B.total
+	local patch=fx and fx.patch
+	if fx then fx.patch=nil end
+	if code=="sync" or code=="spawn" then patch=Surface.snapshot(run.grid) end
 	s.loose=s.removed-s.collected
-	Core.Reply:FireClient(p,s,run.piles,code,amount,fx)
+	Core.Reply:FireClient(p,s,run.piles,code,amount,fx,patch)
 end
 local function spawnAt(p,char)
 	local root=char:WaitForChild("HumanoidRootPart",10)
@@ -33,7 +36,7 @@ local function spawnAt(p,char)
 	hum:SetStateEnabled(Enum.HumanoidStateType.Jumping,false)
 	root.AssemblyLinearVelocity=Vector3.zero
 	root.AssemblyAngularVelocity=Vector3.zero
-	char:PivotTo(CFrame.new(W.spawn+V(W.tip(run.s,B),0,0)))
+	char:PivotTo(CFrame.new(W.spawnPoint(run.s))*CFrame.Angles(0,if run.s.side<0 then math.pi else 0,0))
 	send(p,run,"spawn")
 end
 local function join(p)
@@ -69,11 +72,11 @@ local function accept(p,verb,a,b,c,d)
 	local head=char and char:FindFirstChild("Head")
 	local hum=char and char:FindFirstChildOfClass("Humanoid")
 	if not head or not hum or hum.Health<=0 then return end
-	local tip=W.tip(s,B)
+	local grid=run.grid
 	if verb=="cancel" then run.stroke=nil run.shop=nil return end
 	if verb=="buy" then
 		run.stroke=nil
-		if not run.shop or (head.Position-W.shop-V(tip,0,0)).Magnitude>12 then
+		if not run.shop or (head.Position-W.cart(s)*W.shop).Magnitude>12 then
 			send(p,run,"far") return
 		end
 		if now-run.lastUse<0.16 then return end
@@ -85,8 +88,8 @@ local function accept(p,verb,a,b,c,d)
 	if verb=="begin" then
 		run.stroke=nil
 		if run.shop or c~=s.strokes then return end
-		local hit=W.valid(a,b,tip)
-		if hit then run.stroke={t=now,start=hit,dir=b} end
+		local hit=W.valid(a,b,grid)
+		if hit then run.stroke={t=now,start=hit.point,section=hit.section,dir=b} end
 	elseif verb=="cut" then
 		local active=run.stroke
 		run.stroke=nil
@@ -94,19 +97,23 @@ local function accept(p,verb,a,b,c,d)
 		local min=B.effect(s,"Speed")
 		if not (math.abs(d.X)>=min-1 and math.abs(d.X)<=min*2.5 and math.abs(d.Y)<min) then return end
 		local time=now-active.t
-		local point=W.valid(a,b,tip)
-		if not point or (active.start-point).Magnitude>3.8 or active.dir:Dot(b)<0.88 then return end
+		local hit=W.valid(a,b,grid)
+		if not hit or hit.section~=active.section or (active.start-hit.point).Magnitude>3.8 or active.dir:Dot(b)<0.88 then return end
+		local point=hit.point
 		if time<0.045 or time>8 or now-run.lastCut<B.cooldown(s)*0.88 then return end
+		local result=Surface.cut(grid,hit.id,B.effect(s,"Blade"),B.effect(s,"Width"))
+		if not result then return end
 		run.lastCut=now
 		local before=s.removed
-		local yield=L.cut(s,random:NextNumber(),W.material(point.X-tip))
-		local pos=Piles.add(run.piles,s.strokes,W.pilePoint(tip,point),yield,W.maxPiles)
+		s.side=if a.Z<0 then -1 else 1
+		local yield=L.cut(s,random:NextNumber(),result)
+		local pos=Piles.add(run.piles,s.strokes,W.pilePoint(s.side,point),yield,W.maxPiles)
 		send(p,run,if yield.Gold>0 then "gold" else "cut",s.removed-before,
-			{point=point,deposit=pos,counts=yield,sign=math.sign(d.X),tip=tip})
+			{point=point,deposit=pos,counts=yield,sign=math.sign(d.X),patch=result.patch,collapse=result.collapse,section=hit.section})
 	elseif verb=="use" and now-run.lastUse>=0.13 then
 		run.stroke=nil
 		run.lastUse=now
-		local target=W.target(a,b,tip,run.piles)
+		local target=W.target(a,b,grid,run.piles,s)
 		if target.kind~=c or target.id~=d then send(p,run,"far") return end
 		if c=="pile" then
 			local count=Piles.take(run.piles,d,L,s)

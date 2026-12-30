@@ -159399,19 +159399,34 @@ function Hud:t(key,...)
 	return Locale(self.language,key,...)
 end
 
-function Hud:length(amount)
-	local value = ("%.2f"):format(self.B.meters * amount / self.B.total)
-	if amount > 0 and value == "0.00" then value = "<0.01" end
+local function letter(index)
+	return string.char(64+index)
+end
+
+function Hud:length(meters)
+	local value = ("%.2f"):format(meters)
+	if meters > 0 and value == "0.00" then value = "<0.01" end
 	if self.language == "ru" then value = value:gsub("%.",",") end
 	return value.." "..self:t("m")
 end
 
+function Hud:percentage(amount)
+	local text = ("%.1f%%"):format(amount)
+	return self.language=="ru" and text:gsub("%.",",") or text
+end
+
 local function paintReticle(self)
-	local active = self.kind == "cut" or self.kind == "pile" or self.kind == "sell" or self.kind == "shop"
+	-- A cut flash must not turn a blocked target green after the pointer moves.
+	if self.flash and self.kind~="cut" then
+		self.flash:Cancel()
+		self.dot.Size = px(7,7)
+	end
+	local blocked = self.kind=="limit" or self.kind=="spent"
+	local active = blocked or self.kind == "cut" or self.kind == "pile" or self.kind == "sell" or self.kind == "shop"
 	self.reticle.Visible = not self.page and not self.state.done
 	self.reticle.Size = px(active and 18 or 10, active and 18 or 10)
 	self.dot.Visible = active
-	self.dot.BackgroundColor3 = self.kind == "shop" and C.coral or self.kind == "pile" and C.amber or C.mint
+	self.dot.BackgroundColor3 = (blocked or self.kind=="shop") and C.coral or self.kind=="pile" and C.amber or C.mint
 end
 
 function Hud:endTouch()
@@ -159440,24 +159455,36 @@ function Hud:mount()
 	local bagW = narrow and math.min(154,math.floor((w-pad*2-8)*.5)) or 156
 	local bagX = narrow and w-pad-bagW or langX-8-bagW
 	local moneyX = (narrow and langX or bagX)-8-moneyW
-	local stageW = math.min(small and 191 or 248,moneyX-pad-8)
-	local stageH = small and 54 or 72
+	local stageW = math.min(small and 228 or 300,moneyX-pad-8)
+	local stageH = small and 74 or 96
 	local panel = box(hud,"Stage",pad,pad,stageW,stageH,C.ink,14)
-	local valueW = math.floor(stageW*.59)
-	self.distance = label(panel,"",11,small and 4 or 7,valueW-11,small and 26 or 32,small and 18 or 23,C.white,nil,heavy)
-	self.percent = label(panel,"",valueW,small and 6 or 11,stageW-valueW-10,24,small and 14 or 16,C.amber,right)
-	local scale = stageW - 24
-	self.progress = meter(panel,12,stageH-(small and 17 or 24),scale,small and 6 or 8,C.amber)
-	for i=1,9 do box(self.progress.Parent,"Mark",scale*i/10,0,2,4,C.ink) end
+	self.compact = stageW < 205
+	local inset = small and 8 or 12
+	local width = stageW - 2*inset
+	local valueW = math.floor(width*(self.compact and .68 or .58))
+	self.distance = label(panel,"",inset,4,valueW,small and 22 or 30,small and 15 or 19,C.white,nil,heavy)
+	self.percent = label(panel,"",inset+valueW,small and 4 or 7,width-valueW,small and 22 or 24,small and 13 or 16,C.amber,right)
+	-- The slots follow the pencil from tip to eraser, even when cut out of order.
+	self.sectionBars = {}
+	local slot = width/self.B.count
+	for i=1,self.B.count do
+		local x = inset+(i-1)*slot
+		self.sectionBars[i] = {
+			name=label(panel,letter(i),x,small and 25 or 34,slot,small and 16 or 19,small and 12 or 14,C.dim,center),
+			bar=meter(panel,x+1,small and 43 or 56,slot-2,small and 5 or 7,C.amber),
+		}
+	end
+	self.sectionText = label(panel,"",inset,small and 50 or 66,width*.5,small and 19 or 23,small and 13 or 15,C.amber)
+	self.goal = label(panel,"",inset+width*.5,small and 50 or 66,width*.5,small and 19 or 23,small and 13 or 15,C.dim,right)
 	self.coins = wallet(hud,moneyX,pad,moneyW)
 	local lang = button(hud,"Language",langX,pad,langW,48,C.ink,function() self:toggleLanguage() end)
 	label(lang,(self.touch and "" or "L   ")..self.language:upper(),3,10,langW-6,28,15,C.white,center)
-	local bag = button(hud,"Bag",bagX,narrow and pad+61 or pad,bagW,48,C.ink,function() self:toggleBag() end)
+	local bag = button(hud,"Bag",bagX,narrow and pad+stageH+7 or pad,bagW,48,C.ink,function() self:toggleBag() end)
 	icon(bag,"bag",9,10)
 	self.load = label(bag,"",39,5,bagW-47,22,15,C.white,center)
 	self.capacity = meter(bag,39,32,bagW-49,5,C.mint)
 	local planeW = small and math.min(138,bagW) or 166
-	local planeY = small and pad+61 or h-pad-48
+	local planeY = small and pad+stageH+7 or h-pad-48
 	local plane = box(hud,"Tool",pad,planeY,planeW,small and 42 or 48,C.ink,12)
 	icon(plane,"plane",9,small and 9 or 12)
 	label(plane,self:t("plane"),38,small and 8 or 11,planeW-47,26,15,C.white,center)
@@ -159499,6 +159526,8 @@ function Hud:mount()
 	self.noticeY = actionY-44
 	self.noticeX = actionX+math.floor(actionW/2)
 	self.cached = nil
+	self.shown = {}
+	self.progressValue = nil
 	self:refresh()
 	self:drawMenu()
 end
@@ -159528,21 +159557,58 @@ function Hud:lesson()
 	return self:t("loose",s.loose)
 end
 
-function Hud:target(kind,progress,material)
-	self.kind,self.material = kind,material
+function Hud:selectSection(index)
+	local s,shown = self.state,self.shown
+	local amount = s.sections[index]
+	if shown.index==index and shown.amount==amount and shown.finished==s.finished then return end
+	if shown.index and shown.index~=index then
+		local previous = self.sectionBars[shown.index]
+		previous.name.TextColor3 = previous.amount==100 and C.mint or C.dim
+	end
+	shown.index,shown.amount,shown.finished = index,amount,s.finished
+	local complete = amount==100
+	local color = complete and C.mint or C.amber
+	self.sectionBars[index].name.TextColor3 = color
+	self.sectionText.TextColor3 = color
+	if complete then
+		self.sectionText.Text = self:t("cleared",letter(index))
+		self.goal.Text = self:t("finished",s.finished,self.B.count)
+	else
+		local threshold = math.round(self.B.collapse*100)
+		local pct = self:percentage(math.min(amount,threshold-.1))
+		self.sectionText.Text = self.compact and (letter(index).." · "..pct) or self:t("section",letter(index),pct)
+		self.goal.Text = self:t("threshold",threshold)
+	end
+end
+
+function Hud:nextSection(index)
+	local sections = self.state.sections
+	for step=1,#sections-1 do
+		if sections[index+step] and sections[index+step]<100 then return self:t("towardEnd",letter(index+step)) end
+		if sections[index-step] and sections[index-step]<100 then return self:t("towardTip",letter(index-step)) end
+	end
+	return self:t("aim")
+end
+
+function Hud:target(kind,progress,material,sectionIndex,depth)
+	local deep = kind=="cut" and (depth or 0)>=.75
+	local same = self.cached==kind and self.material==material and self.sectionIndex==sectionIndex and self.deep==deep
+	self.kind,self.material,self.sectionIndex,self.depth,self.deep = kind,material,sectionIndex,depth,deep
 	if not self.state or not self.hud or self.page then return end
 	local p = math.floor(math.clamp(progress or 0,0,1)*100)
 	if self.progressValue ~= p then
 		self.progressValue = p
 		fill(self.dragBar,p*.01)
 	end
-	if self.cached == kind and material == self.previousMaterial then return end
-	self.cached,self.previousMaterial = kind,material
+	if same then return end
+	self.cached = kind
+	local s = self.state
+	local index = math.clamp(sectionIndex or s.active or 1,1,self.B.count)
+	self:selectSection(index)
 	paintReticle(self)
 	local action = kind == "pile" or kind == "sell" or kind == "shop"
 	local key = kind == "shop" and "openShop" or kind
 	if kind == "cut" and self.touch then key = "touch" end
-	local s = self.state
 	local full = s.used >= self.B.effect(s,"Bag")
 	local caption = self:lesson()
 	local tint = C.mint
@@ -159554,14 +159620,30 @@ function Hud:target(kind,progress,material)
 	elseif kind=="shop" then
 		caption = self:t("plane").."   /   "..self:t("collection")
 		tint = C.coral
-	elseif kind=="cut" and material and (s.strokes>0 or not self.touch) then
-		caption = self:t(material).."   /   "..caption
+	elseif kind=="cut" then
+		if deep then
+			caption = self:t("deep")
+			tint = C.amber
+		elseif material and (s.strokes>0 or not self.touch) then
+			caption = self:t(material).."   /   "..caption
+		end
 	end
-	if full and kind~="sell" and kind~="shop" and kind~="pile" then
+	if full and not action then
 		caption = self:t("full").."   /   "..self:t("toSell")
 		tint = C.coral
 	end
-	if not action and kind~="cut" then
+	if kind=="limit" then
+		caption = self:t(s.sections[index]>=self.B.collapse*50 and "otherSide" or "edges")
+		tint = C.coral
+	elseif kind=="spent" then
+		if sectionIndex and s.sections[index]==100 then
+			caption = self:nextSection(index)
+		else
+			key = "aim"
+			caption = self.B.count==1 and self:t("singleSection") or self:t("orientation",letter(self.B.count))
+		end
+		tint = C.amber
+	elseif not action and kind~="cut" then
 		local untouched=true
 		for _,lv in pairs(s.levels) do if lv>0 then untouched=false end end
 		if full then
@@ -159592,22 +159674,38 @@ end
 
 function Hud:refresh()
 	if not self.hud or not self.state then return end
-	local s = self.state
-	local ratio = s.removed/self.B.total
-	self.distance.Text = self:length(self.B.total-s.removed)
-	local percentage = ("%.1f%%"):format(s.done and 100 or math.min(ratio*100,99.9))
-	self.percent.Text = self.language=="ru" and percentage:gsub("%.",",") or percentage
-	fill(self.progress,ratio)
-	self.coins.Text = tostring(s.coins)
+	local s,shown = self.state,self.shown
+	-- Metres express remaining work. Shavings exclude the material that collapsed.
+	local ratio = s.done and 1 or s.progress
+	if shown.ratio~=ratio then
+		shown.ratio = ratio
+		self.distance.Text = self:t("remaining",self:length(self.B.meters*(1-ratio)))
+		local percent = s.done and "100%" or self:percentage(math.min(ratio*100,99.9))
+		self.percent.Text = self.compact and percent or self:t("stage",percent)
+	end
+	for i,entry in ipairs(self.sectionBars) do
+		local amount = s.sections[i]
+		if entry.amount~=amount then
+			entry.amount = amount
+			entry.bar.BackgroundColor3 = amount==100 and C.mint or C.amber
+			entry.name.TextColor3 = amount==100 and C.mint or i==shown.index and C.amber or C.dim
+			fill(entry.bar,amount*.01)
+		end
+	end
+	if shown.coins~=s.coins then
+		shown.coins = s.coins
+		self.coins.Text = tostring(s.coins)
+	end
 	local cap = self.B.effect(s,"Bag")
-	local color = s.used >= cap and C.coral or s.used >= cap*.85 and C.amber or C.mint
-	self.load.Text = (self.touch and "" or "B   ")..s.used.." / "..cap
-	self.capacity.BackgroundColor3 = color
-	self.load.TextColor3 = s.used>=cap and C.coral or C.white
-	fill(self.capacity,s.used/cap)
+	if shown.used~=s.used or shown.cap~=cap then
+		shown.used,shown.cap = s.used,cap
+		self.load.Text = (self.touch and "" or "B   ")..s.used.." / "..cap
+		self.capacity.BackgroundColor3 = s.used >= cap and C.coral or s.used >= cap*.85 and C.amber or C.mint
+		self.load.TextColor3 = s.used>=cap and C.coral or C.white
+		fill(self.capacity,s.used/cap)
+	end
 	self.cached = nil
-	self.progressValue = nil
-	self:target(self.kind,0,self.material)
+	self:target(self.kind,0,self.material,self.sectionIndex,self.depth)
 end
 
 local function tween(obj,duration,props)
@@ -159617,17 +159715,31 @@ end
 function Hud:notify(code,n,material)
 	if not self.hud or not self.state or self.state.done then return end
 	if code=="cut" then
-		self.dot.Size = px(15,15)
-		self.dot.BackgroundColor3 = C.amber
-		tween(self.dot,.22,{Size=px(7,7),BackgroundColor3=C.mint})
+		if self.kind=="cut" then
+			if not self.flash then
+				self.flash = Tween:Create(self.dot,TweenInfo.new(.22,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),
+					{Size=px(7,7),BackgroundColor3=C.mint})
+			end
+			self.flash:Cancel()
+			self.dot.Size = px(15,15)
+			self.dot.BackgroundColor3 = C.amber
+			self.flash:Play()
+		end
 		if os.clock()<(self.priorityUntil or 0) then return end
 	else
 		self.priorityUntil = os.clock()+1.35
 	end
 	local quick = code=="cut"
-	local positive = code=="bought" or code=="sold" or code=="collected"
+	local positive = code=="bought" or code=="sold" or code=="collected" or code=="collapse"
 	local color = code=="gold" and C.amber or (positive or quick) and C.jade or C.red
-	local txt = quick and ("+"..tostring(n or 0).."   "..self:t("inventory")) or self:t(code,n or 0)
+	local txt
+	if quick then
+		txt = "+"..tostring(n or 0).."   "..self:t("inventory")
+	elseif code=="collapse" then
+		txt = self:t("collapse",letter(n)).."   /   "..self:t("finished",self.state.finished,self.B.count)
+	else
+		txt = self:t(code,n or 0)
+	end
 	if code=="collected" and self.state.used>=self.B.effect(self.state,"Bag") then
 		txt ..= "   /   "..self:t("full")
 	end
@@ -159709,7 +159821,7 @@ function Hud:summaryRows(body,w)
 	local s = self.state
 	local elapsed = math.floor(s.elapsed)
 	local rows = {
-		{"length",self:length(s.removed)},
+		{"length",self:length(self.B.meters)},
 		{"time",("%02d:%02d"):format(math.floor(elapsed/60),elapsed%60)},
 		{"strokes",s.strokes},
 		{"collectedStat",s.collected},
@@ -159933,10 +160045,25 @@ local strings = {
 	level = {"Lv %d", "Ур. %d"},
 	maxed = {"MAX", "МАКС."},
 	m = {"m", "м"},
+	remaining = {"%s to go", "Осталось %s"},
+	stage = {"Stage %s", "Этап %s"},
+	section = {"%s · %s cut", "%s · снято %s"},
+	threshold = {"%d%% → collapse", "%d%% → осыпание"},
+	cleared = {"%s · cleared", "%s · готово"},
+	finished = {"Done %d/%d", "Готово %d/%d"},
+	collapse = {"Section %s collapsed", "Участок %s осыпался"},
 	-- Aiming and movement
-	far = {"Move closer to the tip", "Подойди к острию"},
-	aim = {"Aim at the pencil tip", "Наведи прицел на остриё"},
-	spent = {"Aim at a fresh face", "Найди свежую грань"},
+	far = {"Move closer to the pencil", "Подойди к карандашу"},
+	aim = {"Aim at a section of the pencil", "Наведи прицел на участок карандаша"},
+	spent = {"Section complete", "Участок готов"},
+	orientation = {"A by the tip · %s by the eraser", "A у острия · %s у ластика"},
+	singleSection = {"Find A near the tip", "Ищи A у острия"},
+	towardTip = {"Find %s toward the tip", "Ищи %s ближе к острию"},
+	towardEnd = {"Find %s toward the eraser", "Ищи %s ближе к ластику"},
+	limit = {"Depth limit reached here", "Здесь достигнут предел глубины"},
+	edges = {"Cut the edges or go around the tip", "Стачивай края или обойди остриё"},
+	otherSide = {"Go around the tip to the other side", "Обойди остриё на другую сторону"},
+	deep = {"Deep cut · Try the edges", "Глубокий срез · Стачивай края"},
 	cut = {"Hold LMB and drag left or right", "Удерживай ЛКМ и веди влево или вправо"},
 	touch = {"Swipe across this panel", "Проведи по этой панели"},
 	swipe = {"Slide left and right", "Двигай палец влево и вправо"},
@@ -159946,8 +160073,8 @@ local strings = {
 	pile = {"Collect shavings", "Собрать стружку"},
 	sell = {"Sell shavings", "Продать стружку"},
 	openShop = {"Open workshop", "Открыть мастерскую"},
-	gather = {"Aim at shavings below the tip", "Прицелься в стружку под остриём"},
-	toSell = {"Sell at the green stand on the left", "Продай в зелёной лавке слева"},
+	gather = {"Aim at shavings on the desk", "Прицелься в стружку на столе"},
+	toSell = {"Sell at the green stand", "Продай в зелёной лавке"},
 	toShop = {"Upgrade at the red workbench", "Купи улучшение у красного верстака"},
 	more = {"Collect and sell more shavings", "Собери и продай ещё стружку"},
 	loose = {"On the desk    %d", "На столе    %d"},
@@ -159993,7 +160120,7 @@ local cache={}
 local V=Vector3.new
 function Mesh.build(raw,name)
 	local em=assert(AS:CreateEditableMesh(),"Mesh memory budget exhausted")
-	local colors,ids={},{}
+	local colors,ids,faces={},{},{}
 	local min,max=V(1e6,1e6,1e6),-V(1e6,1e6,1e6)
 	for i,n in ipairs(raw.c) do
 		colors[i]=em:AddColor(Color3.fromRGB(math.floor(n/65536)%256,math.floor(n/256)%256,n%256),1)
@@ -160009,6 +160136,7 @@ function Mesh.build(raw,name)
 	for i=1,#raw.f,4 do
 		local a,b,c,k=raw.f[i],raw.f[i+1],raw.f[i+2],raw.f[i+3]
 		local face=em:AddTriangle(ids[a],ids[b],ids[c])
+		faces[#faces+1]=face
 		local color=colors[k]
 		em:SetFaceColors(face,{color,color,color})
 		local normal=em:AddNormal()
@@ -160025,7 +160153,7 @@ function Mesh.build(raw,name)
 	part.Material=Enum.Material.SmoothPlastic
 	part.Name=name
 	part.PivotOffset=CFrame.new(-center)
-	return part,em,ids,center
+	return part,em,ids,center,faces,colors
 end
 function Mesh.clone(name,parent,pose,scale)
 	if not cache[name] then
@@ -160058,23 +160186,14 @@ return Mesh
 				<Item class="ModuleScript" referent="RBX26">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
-						<ProtectedString name="Source"><![CDATA[-- A fixed ferrule, barrel with a stationary far end and a swept, deformable point.
--- The longitudinal removal frontier only travels in +X. Each channel stores how
--- far the blade has cut into its facet. Fresh cedar catches up as the tip recedes.
+						<ProtectedString name="Source"><![CDATA[-- Render the exact triangle topology used for server-side contact and volume.
 local Core=game:GetService("ReplicatedStorage").Pencil
 local C=require(Core.Craft)
+local G=require(Core.Surface)
 local Mesh=require(script.Parent.Mesh)
 local Pencil={}
 local V,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
-local segments=72
 local half=5.2
-local function hex(j)
-	local k=j/(segments/6)
-	local a=math.floor(k)*math.pi/3
-	local b=a+math.pi/3
-	local t=k%1
-	return V(0,math.sin(a)*(1-t)+math.sin(b)*t,math.cos(a)*(1-t)+math.cos(b)*t)
-end
 local function vertex(raw,pt)
 	table.insert(raw.v,pt.X) table.insert(raw.v,pt.Y) table.insert(raw.v,pt.Z)
 	return #raw.v/3
@@ -160082,132 +160201,111 @@ end
 local function face(raw,a,b,c,k)
 	table.insert(raw.f,a) table.insert(raw.f,b) table.insert(raw.f,c) table.insert(raw.f,k)
 end
-local function strip(raw,prev,ring,fn)
-	for j=0,segments-1 do
-		local n=(j+1)%segments
-		local k=fn(j)
-		face(raw,prev[j],ring[j],ring[n],k)
-		face(raw,prev[j],ring[n],prev[n],k)
-	end
-end
-local function barrel(model)
-	local raw={v={},f={},c={0xFFB914,0xF5A609,0xFEC21A,0xFFD254,0xFFBA11}}
-	local a,b={},{}
-	for j=0,segments-1 do
-		a[j]=vertex(raw,hex(j)*6)
-		b[j]=vertex(raw,hex(j)*6+V(1,0,0))
-	end
-	strip(raw,a,b,function(j) return if j%12==0 then 4 else (if j%12==11 then 2 else 1) end)
-	local body,em=Mesh.build(raw,"Yellow lacquer • HB")
-	body.Parent=model
-	return body,em
-end
-local function point(model)
+
+function Pencil.new(g)
+	local model=C.model(workspace,"Sharpen • 01")
 	local raw={v={},f={},c={
 		0x313347,0x494958,0x242638,0x53566A,0x3B3D51,
 		0xDD9451,0xEAA466,0xF9BF7F,0xEFAE70,0xFFCE8D,0xF5B371,
-		0xFFBB10,0xF6A709,0xFFD254,0xCB7737,0xFFE0A0}}
-	local prev={}
-	local coords={}
+		0xFFBB10,0xF6A709,0xFFD254,0xCB7737,0xFFE0A0,0x151720,0x292B36}}
 	local rn=Random.new(870)
-	local grain={}
-	for j=0,segments-1 do grain[j]=rn:NextInteger(1,6) end
-	for row,x in ipairs({.08,1.65,3.38,3.55,4.6,5.8,7.1,8.4,9.7,11,12.3,13.55,14.7,14.82,15.2,15.7}) do
-		local ring={}
-		for j=0,segments-1 do
-			local h=hex(j)
-			local frac=j%12/12
-			local w=math.sin(math.pi*frac)
-			local at=x
-			if row==3 or row==4 then at+=.17*w+.035*math.cos(j*2.7) end
-			if row>=13 and row<=14 then at+=.32*w-.28*math.cos(j*math.pi/6) end
-			if row==15 then at=15.55 end
-			local dir=h:Lerp(h.Unit,math.clamp(1-(at-3.5)/11.5,0,1))
-			local r=math.min(at*.4,6)
-			local idx=vertex(raw,V(at,0,0)+dir*r)
-			ring[j]=idx
-			coords[idx]={dir=dir,x=at,r=r,j=j,row=row}
-		end
-		if row==1 then
-			local center=vertex(raw,V(0,0,0))
-			for j=0,segments-1 do face(raw,center,ring[j],ring[(j+1)%segments],3) end
-		else
-			strip(raw,prev,ring,function(j)
-				if row<=3 then return 1+grain[j]%5 end
-				if row==4 then return 15 end
-				if row==14 then return 16 end
-				if row>=15 then return if j%12==0 then 14 elseif j%12==11 then 13 else 12 end
-				return if grain[j]==1 and row%4==0 then 7 else grain[j]+5
-			end)
-		end
-		prev=ring
+	local grain,original={},{}
+	for j=0,G.lanes-1 do grain[j]=rn:NextInteger(1,6) end
+	for _,n in ipairs(g.nodes) do vertex(raw,n.pos) end
+	for _,f in ipairs(g.faces) do
+		local j,x=f.j,f.x
+		local k=grain[j]+5
+		if x<=3.38 then k=1+grain[j]%5
+		elseif x==3.55 then k=15
+		elseif x==14.82 then k=16
+		elseif x>14.82 then k=if j%12==0 then 14 elseif j%12==11 then 13 else 12
+		elseif grain[j]==1 and g.nodes[f[3]].row%4==0 then k=7 end
+		original[f.index]=k
+		face(raw,f[1],f[2],f[3],k)
 	end
-	local part,em,ids,center=Mesh.build(raw,"Cut surface")
+	local cap=vertex(raw,Vector3.zero)
+	local first=g.rows[1]
+	for j=0,G.lanes-1 do face(raw,cap,first[j],first[(j+1)%G.lanes],3) end
+	local part,em,ids,center,triangles,colors=Mesh.build(raw,"Cut surface")
+	part:PivotTo(cf(0,half,0))
 	part.Parent=model
-	return part,em,ids,center,coords
-end
-function Pencil.new()
-	local model=C.model(workspace,"Sharpen • 01")
-	local body,barrelMesh=barrel(model)
-	local part,em,ids,center,coords=point(model)
 	local tail=Mesh.clone("Tail",model,cf(0,half,0))
 	-- A fixed stamp, beyond the limit of the manual stage.
 	local stamp=C.part(model,"Grade",V(12,1.3,.018),cf(71.3,half+1.5,5.15)*rot(-math.pi/6,0,0),"FFB914")
 	stamp.Transparency=1
 	C.label(stamp,"✦   01      /      HB     ✦","714027")
+	-- Invisible player colliders follow the two sides independently. Contact
+	-- with the blade always uses the triangles, even inside a narrow groove.
+	local function solid()
+		local p=C.part(model,"Solid cedar",V(1,1,1),cf(),"FFFFFF",nil,true)
+		p.Transparency=1
+		return p
+	end
+	local function fit(p,a,b,back,front,height)
+		p.Size=V(b-a,height,front-back)
+		p.CFrame=cf((a+b)*.5,half,(back+front)*.5)
+	end
+	local boundary=g.B.sectionStart+g.B.studs
+	fit(solid(),0,g.B.sectionStart,-.55,.55,1)
+	if boundary<15.7 then
+		for i=boundary,15.69,1 do
+			local r=(i+.5)*.4
+			fit(solid(),i,math.min(i+1,15.7),-r,r,r*1.65)
+		end
+	end
+	fit(solid(),math.max(15.7,boundary),96,-5.65,5.65,9.9)
 	local stops={}
-	for i=1,8 do
-		local collision=C.part(model,"Solid cedar",V(2,1,1),cf(),"FFFFFF",nil,true)
-		collision.Transparency=1
-		stops[i]=collision
+	local function refit(row)
+		local back,front,height=0,0,0
+		for j=0,G.lanes-1 do
+			local p=g.nodes[row[j]].pos
+			back=math.min(back,p.Z)
+			front=math.max(front,p.Z)
+			height=math.max(height,math.abs(p.Y))
+		end
+		local i=row.index
+		fit(stops[i],(g.rows[i-1].x+row.x)*.5,(row.x+g.rows[i+1].x)*.5,back,front,height*1.9)
 	end
-	local collider=C.part(model,"Barrel",V(1,9.9,11.3),cf(),"FFFFFF",nil,true)
-	collider.Transparency=1
-	local channel={}
-	local last=-1
-	local api={keep={barrelMesh,tail}}
-	function api:update(tip,fx,width,blade)
-		if last==tip and not fx then return end
-		local reset=tip<last
-		if reset then table.clear(channel) end
-		if fx then
-			local radial=(fx.point-V(fx.point.X,half,0)).Unit
-			local radius=.115+.045*width
-			local along=fx.point.X-fx.tip
-			for i,p in pairs(coords) do
-				local dist=math.abs(p.x-along)
-				local slope=math.acos(math.clamp(radial:Dot(p.dir.Unit),-1,1))
-				if slope<radius and dist<2.6 and p.row>1 and p.row<15 then
-					local depth=(.12+.023*blade)*(1-(slope/radius)^2)*(1-(dist/2.6)^2)
-					channel[i]=math.max(channel[i] or 0,tip+depth/.4)
-				end
-			end
+	for i,row in ipairs(g.rows) do
+		if row.section>0 then stops[i]=solid() refit(row) end
+	end
+	local function shade(f)
+		local a,b,c=g.nodes[f[1]],g.nodes[f[2]],g.nodes[f[3]]
+		if a.r==a.rest and b.r==b.rest and c.r==c.rest then return original[f.index] end
+		local r=(a.r+b.r+c.r)/3
+		if r<=a.floor+.001 then return 17 end
+		if r<=g.B.coreRadius+.001 then return 18 end
+		if a.lacquer and b.lacquer and (a.rest+b.rest+c.rest)/3-r<g.B.paintThickness-.001 then
+			return 13
 		end
-		for i,untilTip in pairs(channel) do
-			local p=coords[i]
-			local depth=math.max(0,untilTip-tip)*.4
-			em:SetPosition(ids[i],V(p.x,0,0)+p.dir*(p.r-depth)-center)
-			if depth==0 then channel[i]=nil end
-		end
+		return grain[f.j]+5
+	end
+	local api={keep={em,tail}}
+	function api:apply(patch,sections,reset)
 		if reset then
-			for i,p in pairs(coords) do em:SetPosition(ids[i],V(p.x,0,0)+p.dir*p.r-center) end
+			-- A full snapshot omits untouched samples. Restore any old edits,
+			-- including those left over from a completed stage.
+			local all=G.snapshot(g)
+			for i=1,#all,2 do all[i+1]=g.nodes[all[i]].rest end
+			table.move(patch,1,#patch,#all+1,all)
+			patch=all
 		end
-		part:PivotTo(cf(tip,half,0))
-		local span=78.85-(tip+15.7)
-		body.Size=V(span,body.Size.Y,body.Size.Z)
-		body.CFrame=cf(78.85-span/2,half,0)
-		stamp.Transparency=1
-		stamp.SurfaceGui.Enabled=tip<49.4
-		collider.Size=V(81-tip,9.9,11.3)
-		collider.CFrame=cf((tip+15+96)/2,half,0)
-		for i,s in ipairs(stops) do
-			local r=(i-.5)*.8
-			s.Size=V(2,r*1.65,r*1.98)
-			s.CFrame=cf(tip+i*2-1,half,0)
+		for k,pct in ipairs(sections) do g.sections[k].pct=pct end
+		if #patch==0 then return end
+		G.apply(g,patch)
+		local dirty,rows={},{}
+		for i=1,#patch,2 do
+			local n=g.nodes[patch[i]]
+			em:SetPosition(ids[n.id],n.pos-center)
+			rows[n.row]=true
+			for _,f in ipairs(n.faces) do dirty[f]=true end
 		end
-		last=tip
+		for f in pairs(dirty) do
+			local color=colors[shade(f)]
+			em:SetFaceColors(triangles[f.index],{color,color,color})
+		end
+		for i in pairs(rows) do refit(g.rows[i]) end
 	end
-	api:update(0)
 	return api
 end
 return Pencil
@@ -160250,7 +160348,9 @@ return function()
 		local desired
 		if dragging and hit.kind=="cut" then
 			local n=hit.normal
-			local tangent=(Vector3.xAxis-n*n.X).Unit
+			local tangent=Vector3.xAxis-n*n.X
+			if tangent.Magnitude<.01 then tangent=Vector3.zAxis-n*n.Z end
+			tangent=tangent.Unit
 			if tangent:Dot(cam.CFrame.RightVector)<0 then tangent=-tangent end
 			local p=hit.point+n*.115+tangent*offset
 			desired=CFrame.lookAt(p,p-tangent,n)
@@ -160304,12 +160404,13 @@ local state,piles,hud,focus=nil,{},nil,{kind="aim"}
 local mobile=input.TouchEnabled and input.PreferredInput==Enum.PreferredInput.Touch
 local feedback=require(script.Parent.Feedback)()
 pcall(function() game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Chat,false) end)
-local pencil=require(script.Parent.Pencil).new()
+local grid=require(core:WaitForChild("Surface")).new(B)
+local pencil=require(script.Parent.Pencil).new(grid)
 local carts=require(script.Parent.Carts)()
 local chips=require(script.Parent.Shavings)()
 local plane=require(script.Parent.Plane)()
 local lastSend,hold,last,requested= -1,nil,nil,nil
-local tip=0
+local cartPose
 local opening=true
 local function send(...)
 	core.Action:FireServer(...)
@@ -160417,9 +160518,9 @@ local function character(c)
 end
 player.CharacterAdded:Connect(character)
 if player.Character then task.spawn(character,player.Character) end
-core.Reply.OnClientEvent:Connect(function(s,list,code,n,fx)
+core.Reply.OnClientEvent:Connect(function(s,list,code,n,fx,patch)
 	state,piles=s,list
-	tip=W.tip(s,B)
+	if patch then pencil:apply(patch,s.sections,code=="spawn" or code=="sync") end
 	if code=="spawn" then
 		finish(false)
 		requested=nil
@@ -160427,19 +160528,24 @@ core.Reply.OnClientEvent:Connect(function(s,list,code,n,fx)
 		opening=true
 	end
 	hud:update(s)
-	pencil:update(tip,fx,B.effect(s,"Width"),B.effect(s,"Blade"))
-	carts.model:PivotTo(cf(tip,0,0))
+	local pose=W.cart(s)
+	if pose~=cartPose then carts.model:PivotTo(pose) cartPose=pose end
 	chips:sync(list)
 	if fx then
 		local from=if last and (last-fx.point).Magnitude<3 then last else fx.point+v(0,.35,if fx.point.Z<0 then -.3 else .3)
 		chips:burst(fx,from)
 		last,requested=nil,nil
-		if s.done then finish(false) elseif hold then startPass() end
+		if s.done then finish(false)
+		elseif hold then
+			local p,d=view()
+			focus=W.target(p,d,grid,piles,s)
+			if focus.kind=="cut" then startPass() else finish(false) end
+		end
 	end
 	if code=="shop" then hud:openShop()
 	elseif code~="spawn" and code~="sync" then
 		feedback(code)
-		hud:notify(code,n)
+		if fx and fx.collapse then hud:notify("collapse",fx.section) else hud:notify(code,n) end
 	end
 end)
 input.InputBegan:Connect(function(i,handled)
@@ -160464,7 +160570,7 @@ run:BindToRenderStep("Pencil.Contact",Enum.RenderPriority.Camera.Value+2,functio
 	local modal=hud:isModal()
 	input.MouseIconEnabled=modal
 	if opening then
-		cam.CFrame=CFrame.lookAt(head.Position,v(tip+5.25,4.6,0))
+		cam.CFrame=CFrame.lookAt(head.Position,v(W.spawnPoint(state).X-.75,4.6,0))
 		opening=false
 	end
 	if hold and hold.mouse then
@@ -160472,14 +160578,14 @@ run:BindToRenderStep("Pencil.Contact",Enum.RenderPriority.Camera.Value+2,functio
 		cam.CFrame=cf(head.Position)*hold.rotation
 	end
 	local p,d=view()
-	focus=W.target(p,d,tip,piles)
+	focus=W.target(p,d,grid,piles,state)
 	if requested and os.clock()-requested>1 then
 		requested=nil
 		finish(true)
 		send("sync")
 	end
 	local progress=if hold then math.clamp(hold.dx/B.effect(state,"Speed"),-1,1) else 0
-	hud:target(focus.kind,math.abs(progress),if focus.x then W.material(focus.x) else nil)
+	hud:target(focus.kind,math.abs(progress),focus.material,focus.section,focus.depth)
 	chips:target(if focus.kind=="pile" and not modal then focus.id else nil)
 	chips:step(dt)
 	plane:step(dt,cam,focus,hold~=nil,progress*1.1,not modal and not state.done,B.effect(state,"Width"),head.AssemblyLinearVelocity.Magnitude)
@@ -160513,8 +160619,18 @@ local Mesh=require(script.Parent.Mesh)
 local Craft=require(game:GetService("ReplicatedStorage").Pencil.Craft)
 local V,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
 local order={"Wood","Paint","Graphite","Gold"}
+local black=Color3.new(0,0,0)
+local fill=Color3.fromRGB(255,200,83)
+local outline=Color3.fromRGB(255,233,165)
+local gravity=V(0,-39,0)
 local function piece(kind,where,parent,scale)
 	local p=Mesh.clone(kind,parent,where,scale)
+	if kind=="Graphite" then
+		-- Zero emission on an unlit material keeps the facets black under the desk lights.
+		p.Color=black
+		p.Material=Enum.Material.Neon
+		p.Reflectance=0
+	end
 	p.CastShadow=true
 	return p
 end
@@ -160523,24 +160639,30 @@ return function()
 	local piles,flight={},{}
 	local rng=Random.new()
 	local highlight=Instance.new("Highlight")
-	highlight.FillTransparency=.80
-	highlight.FillColor=Color3.fromRGB(255,200,83)
-	highlight.OutlineColor=Color3.fromRGB(255,233,165)
 	highlight.DepthMode=Enum.HighlightDepthMode.Occluded
 	highlight.Enabled=false
 	highlight.Parent=group
 	for _,kind in ipairs(order) do Mesh.clone(kind,nil,cf()):Destroy() end
 	local api={}
+	local selected
 	function api:target(id)
-		highlight.Adornee=piles[id] and piles[id].m or nil
-		highlight.Enabled=highlight.Adornee~=nil
+		local rec=piles[id]
+		if selected==rec then return end
+		selected=rec
+		if rec then
+			highlight.FillColor=if rec.graphite then black else fill
+			highlight.FillTransparency=if rec.graphite then 1 else .8
+			highlight.OutlineColor=if rec.graphite then black else outline
+		end
+		highlight.Adornee=rec and rec.m or nil
+		highlight.Enabled=rec~=nil
 	end
 	function api:sync(list)
 		local keep={}
 		for _,p in ipairs(list) do
 			local id=p.id
 			keep[id]=true
-			local rec=piles[id] or {m=Craft.model(group,"Pile "..id),pieces={}}
+			local rec=piles[id] or {m=Craft.model(group,"Pile "..id),pieces={},graphite=p.counts.Graphite>0}
 			piles[id]=rec
 			local n=0
 			for _,k in ipairs(order) do
@@ -160549,35 +160671,57 @@ return function()
 				local row=rec.pieces[k] or {}
 				rec.pieces[k]=row
 				while #row>total do table.remove(row):Destroy() end
-				for j=1,total do
-					n+=1
-					local angle=n*2.39996+id
-					local r=math.sqrt((n-1)%10)*.38
+				-- Existing curls move only if an earlier row changed its visible size.
+				local first=if row.offset==n and rec.pos==p.pos then #row+1 else 1
+				row.offset=n
+				for j=first,total do
+					local index=n+j
+					local angle=index*2.39996+id
+					local r=math.sqrt((index-1)%10)*.38
 					local h=if k=="Graphite" then .17 else .275
-					local pos=V(p.pos.X+math.cos(angle)*r,h+math.floor((n-1)/10)*.35,p.pos.Z+math.sin(angle)*r)
-					local pose=cf(pos)*rot(.16*math.cos(n),angle,.25*math.sin(n))
-					if not row[j] then row[j]=piece(k,pose,rec.m,if k=="Gold" then 1.28 else 1) end
-					row[j]:PivotTo(pose)
+					local pos=V(p.pos.X+math.cos(angle)*r,h+math.floor((index-1)/10)*.35,p.pos.Z+math.sin(angle)*r)
+					local pose=cf(pos)*rot(.16*math.cos(index),angle,.25*math.sin(index))
+					if row[j] then row[j]:PivotTo(pose)
+					else row[j]=piece(k,pose,rec.m,if k=="Gold" then 1.28 else 1) end
 				end
+				n+=total
 			end
+			rec.pos=p.pos
 		end
 		for id,rec in pairs(piles) do
-			if not keep[id] then rec.m:Destroy() piles[id]=nil end
+			if not keep[id] then
+				if selected==rec then self:target(nil) end
+				rec.m:Destroy()
+				piles[id]=nil
+			end
 		end
+	end
+	local function launch(kind,origin,v,span,scale,delay)
+		if #flight>=30 then table.remove(flight,1).p:Destroy() end
+		local p=piece(kind,cf(origin),group,scale)
+		table.insert(flight,{p=p,origin=origin,v=v,t=-delay,span=span,spin=rng:NextNumber(-12,12)})
 	end
 	function api:burst(fx,origin)
 		local count=0
 		for _,kind in ipairs(order) do
 			local qty=fx.counts[kind]
 			for i=1,math.min(3,math.ceil(qty/5)) do
-				if #flight>=30 then table.remove(flight,1).p:Destroy() end
 				local finish=fx.deposit+V(rng:NextNumber(-.89,.89),0,rng:NextNumber(-.7,.7))
 				local span=.36+math.sqrt(math.max(0,origin.Y)/50)+rng:NextNumber(-.1,.08)
-				local g=V(0,-39,0)
-				local v=(finish-origin)/span-g*(.5*span)
-				local p=piece(kind,cf(origin),group,rng:NextNumber(.68,1.02))
-				table.insert(flight,{p=p,origin=origin,g=g,v=v,t=-count*.025,span=span,spin=rng:NextNumber(-12,12)})
+				local v=(finish-origin)/span-gravity*(.5*span)
+				launch(kind,origin,v,span,rng:NextNumber(.68,1.02),count*.025)
 				count+=1
+			end
+		end
+		local span=fx.collapse
+		if span then
+			-- A few flecks tumble out of the removed slice and vanish above the desk.
+			local kind=if fx.counts.Graphite>0 then "Graphite" else "Wood"
+			for i=1,6 do
+				local x=span.x0+(span.x1-span.x0)*(i-.5)/6
+				local side=if i%2==0 then -1 else 1
+				local v=V(rng:NextNumber(-2,2),rng:NextNumber(0,3),side*rng:NextNumber(2,7))
+				launch(kind,V(x,5.2,0),v,.45,rng:NextNumber(.45,.8),.012*i)
 			end
 		end
 	end
@@ -160588,7 +160732,7 @@ return function()
 			if f.t>=f.span then f.p:Destroy() table.remove(flight,i)
 			else
 				local t=math.max(f.t,0)
-				f.p:PivotTo(cf(f.origin+f.v*t+.5*f.g*t*t)*rot(t*f.spin,7*t,11*t))
+				f.p:PivotTo(cf(f.origin+f.v*t+.5*gravity*t*t)*rot(t*f.spin,7*t,11*t))
 			end
 		end
 	end
@@ -161001,23 +161145,23 @@ end
 -- All quantities are integer shaving units. A single unit occupies one bag slot.
 -- Effects include level zero. Costs are indexed by the level being purchased.
 local B = {}
-B.studs = 60
-B.meters = 16.8
-B.total = 40320
+-- Represented workload. Geometry and the two ends of the pencil stay fixed.
+B.stageMeters = 50
+B.testMode = false
+B.testMeters = 5
+B.meters = if B.testMode then B.testMeters else B.stageMeters
+assert(B.meters > 0, "Stage length must be positive")
+B.count = math.clamp(math.ceil(B.meters / 5), 1, 10)
+B.sectionStart = 1.8
+B.sectionSize = 6
+B.studs = B.sectionSize * B.count
+B.coreRadius = 1.4
+B.collapse = 0.80
+B.cutDepth = .80 * (B.count * 5 / B.meters)
+B.paintThickness = .15
 B.startingCoins = 0
 B.startingLevels = { Blade = 0, Width = 0, Speed = 0, Bag = 0, Scoop = 0 }
 
--- A pass crosses the painted face, exposed cedar and the graphite seam.
--- Keep the physical sequence here, independent of the order used by a scoop.
-B.layers = {
-	{ material = "Paint", units = 72 },
-	{ material = "Wood", units = 252 },
-	{ material = "Graphite", units = 36 },
-}
-B.slice = 0
-for _, layer in B.layers do
-	B.slice += layer.units
-end
 B.goldChance = 0.02 -- one bonus shaving instead of one ordinary unit per lucky stroke
 B.prices = { Wood = 1, Paint = 2, Graphite = 4, Gold = 90 }
 B.pickupOrder = { "Gold", "Graphite", "Paint", "Wood" }
@@ -161040,25 +161184,7 @@ function B.cooldown(state: { levels: { [string]: number } }): number
 	return B.strokeIntervals[state.levels.Speed + 1]
 end
 
--- Interleave the three components within a pass. At either seam the tool catches more of that layer.
-B.stride = 107
-B.seamFraction = 0.55
-function B.material(index: number, contact: string?): string
-	local offset = ((index - 1)*B.stride) % B.slice
-	if (contact=="Paint" or contact=="Graphite") and (index*47)%100 < 100*B.seamFraction then
-		return contact
-	end
-	for _, layer in B.layers do
-		if offset < layer.units then
-			return layer.material
-		end
-		offset -= layer.units
-	end
-	error("Invalid material cycle")
-end
-
 return B
-
 ]]></ProtectedString>
 					<string name="ScriptGuid">{A01DC159-B3B3-4F17-B841-F7E1B2B031B1}</string>
 					<BinaryString name="AttributesSerialize"></BinaryString>
@@ -163207,10 +163333,267 @@ v = {
 					<UniqueId name="UniqueId">538aa4c40f4000430b45a5c4000003eb</UniqueId>
 				</Properties>
 			</Item>
+			<Item class="ModuleScript" referent="RBX33"><Properties>
+				<string name="Name">Surface</string>
+				<ProtectedString name="Source"><![CDATA[-- Shared, deterministic cutter. Positions in this module are relative to the axis.
+-- The local mesh and the authoritative ray test consume the very same triangles.
+local G={}
+local V,dot,cross,length,unit=vector.create,vector.dot,vector.cross,vector.magnitude,vector.normalize
+local axis=V(0,5.2,0)
+local N=72
+G.lanes=N
+local function hex(j)
+	local k=j/(N/6)
+	local a=math.floor(k)*math.pi/3
+	local b=a+math.pi/3
+	local t=k%1
+	return V(0,math.sin(a)*(1-t)+math.sin(b)*t,math.cos(a)*(1-t)+math.cos(b)*t)
+end
+
+-- Original rings, including the scalloped join between lacquer and cedar.
+local function profile(x,j)
+	local h=hex(j)
+	local w=math.sin(math.pi*(j%12)/12)
+	local at=x
+	if x==3.38 or x==3.55 then at+=.17*w+.035*math.cos(j*2.7) end
+	if x==14.7 or x==14.82 then at+=.32*w-.28*math.cos(j*math.pi/6) end
+	local f=math.clamp(1-(at-3.5)/11.5,0,1)
+	return V(at,0,0)+(h*(1-f)+unit(h)*f)*math.min(at*.4,6)
+end
+local function setRadius(n,r)
+	n.r=math.clamp(r,n.floor,n.rest)
+	n.pos=V(n.base.X,0,0)+n.dir*n.r
+end
+local function material(g,n)
+	if n.r<=g.B.coreRadius+.0001 then return "Graphite" end
+	if n.lacquer and n.r>n.rest-g.B.paintThickness+.0001 then return "Paint" end
+	return "Wood"
+end
+G.material=material
+
+-- Divergence theorem with F=(0,y/2,z/2). End faces perpendicular to X contribute
+-- zero, so a section can be integrated using only its sloping outer triangles.
+local function volume(nodes,faces)
+	local sum=0
+	for _,f in ipairs(faces) do
+		local a,b,c=nodes[f[1]].pos,nodes[f[2]].pos,nodes[f[3]].pos
+		local normal=cross(b-a,c-a)
+		sum+=normal.Y*(a.Y+b.Y+c.Y)+normal.Z*(a.Z+b.Z+c.Z)
+	end
+	return sum/12
+end
+G.volume=volume
+local function bounds(g,box)
+	local low,high=V(1e3,1e3,1e3),V(-1e3,-1e3,-1e3)
+	for _,id in ipairs(box.ids) do
+		local p=g.nodes[id].pos
+		low=vector.min(low,p)
+		high=vector.max(high,p)
+	end
+	local eps=V(.0001,.0001,.0001)
+	box.lo,box.hi=low-eps,high+eps
+end
+local function updateBounds(g,patch)
+	local changed={}
+	for i=1,#patch,2 do
+		for _,box in ipairs(g.nodes[patch[i]].boxes) do changed[box]=true end
+	end
+	for box in pairs(changed) do bounds(g,box) end
+end
+
+function G.new(B)
+	local g={B=B,nodes={},faces={},sections={},rows={},boxes={}}
+	-- Circumscribe the circular guard with the largest angular step of a hex side.
+	-- Even flat chords between neighbouring samples stay outside the protected core.
+	local stop=B.coreRadius*.5/math.cos(.5*math.atan(1/(6*math.sqrt(3))))
+	local function ring(x,k)
+		local row={x=x,section=k,index=#g.rows+1}
+		table.insert(g.rows,row)
+		local sec=g.sections[k]
+		if sec then table.insert(sec.rows,row) end
+		for j=0,N-1 do
+			local p=profile(x,j)
+			local radial=V(0,p.Y,p.Z)
+			local r=length(radial)
+			local id=#g.nodes+1
+			local n={id=id,j=j,row=row.index,section=k,base=p,pos=p,r=r,rest=r,
+				dir=unit(radial),floor=math.min(r,stop),lacquer=x>=14.82,boxes={},faces={}}
+			g.nodes[id]=n
+			row[j]=id
+			if sec then table.insert(sec.ids,id) end
+		end
+	end
+	ring(.08,0)
+	ring(1.65,0)
+	local original={3.38,3.55,4.6,5.8,7.1,8.4,9.7,11,12.3,13.55,14.7,14.82,15.55,15.7}
+	for k=1,B.count do
+		local a=B.sectionStart+(k-1)*B.sectionSize
+		local b=a+B.sectionSize
+		local sec={x0=a,x1=b,ids={},faces={},rows={},pct=0}
+		g.sections[k]=sec
+		-- Paired edge rings close the walls, even when only one side has collapsed.
+		ring(a+.004,k)
+		if a<15.7 then
+			for _,x in ipairs(original) do if x>a and x<b then ring(x,k) end end
+		end
+		for i=1,B.sectionSize-1 do
+			if a+i>=16 then ring(a+i,k) end
+		end
+		ring(b-.004,k)
+	end
+	local finish=B.sectionStart+B.studs
+	ring(finish+.004,0)
+	for _,x in ipairs(original) do if x>finish then ring(x,0) end end
+	g.barrel=g.rows[#g.rows].x
+	ring(78.85,0)
+	for i=2,#g.rows do
+		local a,b=g.rows[i-1],g.rows[i]
+		local sec=if a.section==b.section then g.sections[a.section] else nil
+		local box
+		for j=0,N-1 do
+			if j%6==0 then
+				box={ids={},faces={}}
+				table.insert(g.boxes,box)
+				for m=j,j+6 do
+					for _,id in ipairs({a[m%N],b[m%N]}) do
+						table.insert(box.ids,id)
+						table.insert(g.nodes[id].boxes,box)
+					end
+				end
+				bounds(g,box)
+			end
+			local nextJ=(j+1)%N
+			local function triangle(u,v,w)
+				local f={u,v,w,index=#g.faces+1,j=j,x=b.x}
+				table.insert(g.faces,f)
+				table.insert(box.faces,f)
+				if sec then table.insert(sec.faces,f) end
+				for _,id in ipairs(f) do table.insert(g.nodes[id].faces,f) end
+			end
+			triangle(a[j],b[j],b[nextJ])
+			triangle(a[j],b[nextJ],a[nextJ])
+		end
+	end
+	for _,sec in ipairs(g.sections) do
+		sec.initial=volume(g.nodes,sec.faces)
+		assert(sec.initial>0)
+	end
+	return g
+end
+
+-- Nearest front-facing triangle. A small AABB per strip also covers narrow pit walls.
+local function trace(g,o,d)
+	local best,which,u,v=12.5,nil,0,0
+	local inv=V(1/(if math.abs(d.X)<1e-8 then 1e-8 else d.X),
+		1/(if math.abs(d.Y)<1e-8 then 1e-8 else d.Y),1/(if math.abs(d.Z)<1e-8 then 1e-8 else d.Z))
+	local nodes=g.nodes
+	for _,box in ipairs(g.boxes) do
+		local a,b=(box.lo-o)*inv,(box.hi-o)*inv
+		local lo,hi=vector.min(a,b),vector.max(a,b)
+		if math.max(lo.X,lo.Y,lo.Z,0)>math.min(hi.X,hi.Y,hi.Z,best) then continue end
+		for _,f in ipairs(box.faces) do
+			local p=nodes[f[1]].pos
+			local e1,e2=nodes[f[2]].pos-p,nodes[f[3]].pos-p
+			local h=cross(d,e2)
+			local det=dot(e1,h)
+			if det<1e-8 then continue end
+			local t=o-p
+			local r=dot(t,h)/det
+			if r<-.00001 or r>1.00001 then continue end
+			local q=cross(t,e1)
+			local s=dot(d,q)/det
+			if s<-.00001 or r+s>1.00001 then continue end
+			local dist=dot(e2,q)/det
+			if dist>=.001 and dist<best then best,which,u,v=dist,f,r,s end
+		end
+	end
+	return which,best,u,v
+end
+function G.hit(g,origin,d)
+	local f,dist,u,v=trace(g,origin-axis,d)
+	if not f then return end
+	local point=origin+dist*d
+	local a,b,c=g.nodes[f[1]],g.nodes[f[2]],g.nodes[f[3]]
+	local normal=unit(cross(b.pos-a.pos,c.pos-a.pos))
+	local node=if 1-u-v>=math.max(u,v) then a elseif u>=v then b else c
+	-- On a nearly vertical wall, address the exposed lip instead of the empty side.
+	if a.section~=c.section then
+		local high=if a.r>c.r then a else c
+		if high.section>0 and high.r>node.r+.01 then node=high end
+	end
+	local sec=g.sections[node.section]
+	local depth=if node.rest>node.floor then (node.rest-node.r)/(node.rest-node.floor) else 1
+	local kind=if not sec or sec.pct==100 then "spent" elseif node.r<=node.floor+.00001 then "limit" else "cut"
+	return {kind=kind,point=point,normal=normal,section=sec and node.section,id=node.id,
+		x=point.X,dist=dist,material=material(g,node),depth=depth}
+end
+function G.snapshot(g)
+	local patch={}
+	for id,n in ipairs(g.nodes) do
+		if n.r~=n.rest then table.insert(patch,id) table.insert(patch,n.r) end
+	end
+	return patch
+end
+function G.apply(g,patch)
+	for i=1,#patch,2 do setRadius(g.nodes[patch[i]],patch[i+1]) end
+	updateBounds(g,patch)
+end
+function G.cut(g,id,blade,width)
+	local n=g.nodes[id]
+	local sec=n and g.sections[n.section]
+	if not sec or sec.pct==100 or n.r<=n.floor+.00001 then return end
+	local B=g.B
+	local key=material(g,n)
+	local patch={}
+	local function sink(other,r)
+		setRadius(other,r)
+		table.insert(patch,other.id) table.insert(patch,other.r)
+	end
+	local span=1.48
+	local halfWidth=.90+.25*(width-3)
+	local step=B.cutDepth*blade/4
+	local extent=math.min(10,math.ceil(halfWidth*12/math.max(n.rest,1.3)))
+	local applied=0
+	for _,row in ipairs(sec.rows) do
+		for j=-extent,extent do
+			local other=g.nodes[row[(n.j+j)%N]]
+			local dx=math.abs(other.pos.X-n.pos.X)
+			local across=length(other.dir-n.dir)*n.rest
+			if dx>span or across>halfWidth or other.r<=other.floor or material(g,other)~=key then continue end
+			local bottom=other.floor
+			if key=="Paint" then bottom=math.max(bottom,other.rest-B.paintThickness)
+			elseif key=="Wood" then bottom=math.max(bottom,B.coreRadius) end
+			local amount=math.min(other.r-bottom,step*(1-.38*(dx/span)^2)*(1-.32*(across/halfWidth)^2))
+			if amount>0 then
+				sink(other,other.r-amount)
+				applied+=amount
+			end
+		end
+	end
+	if #patch==0 then return end
+	local percent=math.clamp(1-volume(g.nodes,sec.faces)/sec.initial,0,1)
+	local collapse
+	if percent>=B.collapse then
+		sec.pct=100
+		collapse={x0=sec.x0,x1=sec.x1,percent=percent}
+		table.clear(patch)
+		for _,i in ipairs(sec.ids) do
+			local other=g.nodes[i]
+			sink(other,other.floor)
+		end
+	else sec.pct=100*percent end
+	updateBounds(g,patch)
+	local amount=math.max(1,math.round(blade*width*math.min(1,applied/(step*5))))
+	return {patch=patch,section=n.section,percent=sec.pct,material=key,amount=amount,collapse=collapse}
+end
+return G
+]]></ProtectedString>
+			</Properties></Item>
 			<Item class="ModuleScript" referent="RBX12">
 				<Properties>
 					<Content name="LinkedSource"><null></null></Content>
-					<ProtectedString name="Source"><![CDATA[-- Coordinate contract shared by the authoritative solver and client renderer.
+					<ProtectedString name="Source"><![CDATA[local Surface=require(script.Parent.Surface)
+local B=require(script.Parent.Balance)
 local Work = {}
 local V = Vector3.new
 Work.sell = V(-4, 3.2, 5)
@@ -163219,63 +163602,34 @@ Work.spawn = V(6, 3.5, 15)
 Work.reach = 12.5
 Work.half = 5.2
 Work.maxPiles = 14
-function Work.tip(state, B)
-	return B.studs * state.removed / B.total
-end
 
-function Work.material(x)
-	return if x<3.5 then "Graphite" elseif x>=14.7 then "Paint" else "Wood"
-end
-
-function Work.radius(x)
-	return math.clamp(x*0.4,0,6)
-end
-
--- Intersect a convex faceted point. The same six planes define the painted barrel.
-function Work.surface(origin, direction, tip)
-	local o = origin - V(tip,Work.half,0)
-	local lo, hi, normal = 0, 100, nil
-	local function clip(n, limit)
-		local projected = n:Dot(direction)
-		local offset = limit-n:Dot(o)
-		if math.abs(projected) < 1e-6 then return offset>=0 end
-		local d = offset/projected
-		if projected < 0 and d>lo then lo,normal = d,n.Unit end
-		if projected > 0 then hi = math.min(d,hi) end
-		return lo<=hi
+-- Reuse the two original wagons and their pivots on the side being worked.
+-- Keep the player's lane by the pencil free, including on the ruler side.
+function Work.cart(s)
+	local x=(s.active-1)*B.sectionSize
+	if s.side<0 then
+		return CFrame.new(x+18,.51,-8)*CFrame.Angles(0,-math.pi/2,0)
 	end
-	for i=0,5 do
-		local a = math.pi*(i+0.5)/3
-		local radial = V(0,math.sin(a),math.cos(a))
-		if not clip(radial - V(math.sqrt(3)/5,0,0),0) or not clip(radial,3*math.sqrt(3)) then return end
-	end
-	if not normal or not clip(V(1,0,0),96-tip) then return end
-	local p = origin + direction*lo
-	local dx = p.X-tip
-	return p,normal,dx,lo
+	return CFrame.new(x,0,math.min(8,x*.75))
 end
-
-function Work.valid(origin,dir,tip)
-	local pos,normal,x,d = Work.surface(origin,dir,tip)
-	if not pos or d>Work.reach or x<0.7 or x>16 or dir:Dot(normal)>-0.1 then return nil end
-	return pos,normal,x
+function Work.spawnPoint(s)
+	return V((s.active-1)*B.sectionSize+6,3.5,if s.side<0 then -8 else 15)
 end
-
-function Work.pilePoint(tip, hit)
-	local x = math.clamp(hit.X-tip,3.8,14)
-	local side = if hit.Z < 0 then -1 else 1
-	return V(tip+x,0.38,side*(3.25+Work.radius(x)))
+function Work.pilePoint(side,hit)
+	return V(math.max(2,hit.X),.38,if side<0 then -8 else 8.5)
 end
-
--- Find the closest deliberate target in a small cone, with the pencil occluding it.
-function Work.target(origin,dir,tip,piles)
-	local p,n,x,range = Work.surface(origin,dir,tip)
+function Work.valid(origin,dir,g)
+	local h=Surface.hit(g,origin,dir)
+	if h and h.kind=="cut" then return h end
+end
+function Work.target(origin,dir,g,piles,s)
+	local h=Surface.hit(g,origin,dir)
 	local best,rank = nil, math.huge
 	local function consider(kind,id,point,r,reach)
 		local offset = point-origin
 		local depth = offset:Dot(dir)
 		local dist = offset.Magnitude
-		if depth<=0 or dist>reach or (range and range<depth-r) then return end
+		if depth<=0 or dist>reach or (h and h.dist<depth-r) then return end
 		local score = (offset-dir*depth).Magnitude/r
 		if score<1 and score<rank then
 			rank=score
@@ -163283,21 +163637,15 @@ function Work.target(origin,dir,tip,piles)
 		end
 	end
 	for _,pile in ipairs(piles) do consider("pile",pile.id,pile.pos,1.65,10) end
-	for _,key in ipairs({"sell","shop"}) do
-		consider(key,0,Work[key]+V(tip,0,0),3.7,10.8)
-	end
+	local pose=Work.cart(s)
+	consider("sell",0,pose*Work.sell,3.7,10.8)
+	consider("shop",0,pose*Work.shop,3.7,10.8)
 	if best then return best end
-	if p and range<Work.reach-0.15 then
-		if x>=0.7 and x<=16 and dir:Dot(n)<-0.1 then
-			return {kind="cut",point=p,normal=n,x=x,dist=range}
-		end
-		return {kind="spent"}
-	end
-	local far = (origin-V(tip+7,5,0)).Magnitude>15
-	return {kind=if p or far then "far" else "aim"}
+	if h then return h end
+	local x=math.clamp(origin.X,B.sectionStart,B.sectionStart+B.studs)
+	return {kind=if (origin-V(x,5.2,0)).Magnitude>14 then "far" else "aim"}
 end
 return Work
-
 ]]></ProtectedString>
 					<string name="ScriptGuid">{70E4311D-1038-4E89-A44F-5DED9415876B}</string>
 					<BinaryString name="AttributesSerialize"></BinaryString>
@@ -163388,30 +163736,33 @@ return function(B)
 	function L.new()
 		return {
 			removed = 0, strokes = 0, gold = 0,
+			sections = table.create(B.count,0), finished = 0, active = 1, side = 1, progress = 0, done = false,
 			coins = B.startingCoins, earned = 0, sold = 0,
 			inventory = empty(), used = 0, collected = 0,
 			levels = table.clone(B.startingLevels),
 		}
 	end
 
-	function L.cut(state, rng, contact)
-		local cuts = empty()
-		local amount = math.min(B.total - state.removed, B.effect(state, "Blade") * B.effect(state, "Width"))
-		if amount <= 0 or state.done then
-			return cuts
+	function L.cut(state,rng,result)
+		local cuts=empty()
+		if state.done or not result then return cuts end
+		local key,amount,k=result.material,result.amount,result.section
+		if not cuts[key] or state.sections[k]>=result.percent or amount<1 then return cuts end
+		cuts[key]=amount
+		if key~="Graphite" and rng<B.goldChance then
+			cuts[key]-=1
+			cuts.Gold=1
+			state.gold+=1
 		end
-
-		-- Account for strokes that straddle a material seam or end partway.
-		for i = 1, amount do
-			local key = B.material(state.removed + i, contact)
-			if i == 1 and rng < B.goldChance then
-				key = "Gold"
-			end
-			cuts[key] += 1
-		end
-		state.removed += amount
-		state.strokes += 1
-		state.gold += cuts.Gold
+		state.removed+=amount
+		state.strokes+=1
+		state.sections[k]=result.percent
+		state.active=k
+		if result.percent==100 then state.finished+=1 end
+		state.done=state.finished==B.count
+		local total=0
+		for _,pct in ipairs(state.sections) do total+=pct end
+		state.progress=total/(100*B.count)
 		return cuts
 	end
 
@@ -163477,7 +163828,6 @@ return function(B)
 
 	return L
 end
-
 ]]></ProtectedString>
 					<string name="ScriptGuid">{D2EE800E-7136-44ED-ACBC-DB86F57A3789}</string>
 					<BinaryString name="AttributesSerialize"></BinaryString>
@@ -163496,30 +163846,77 @@ end
 					<Content name="LinkedSource"><null></null></Content>
 					<ProtectedString name="Source"><![CDATA[-- Positions are independent of the current tip. Walking away does not discard material.
 local Piles = {}
-function Piles.add(list,id,at,counts,max)
-	local nearest,best = nil,math.huge
-	for _,p in ipairs(list) do
-		local d=(p.pos-at).Magnitude
-		if d<best then nearest,best=p,d end
-	end
-	if best>3.8 and #list<max then
-		nearest={id=id,pos=at,counts={Wood=0,Paint=0,Gold=0,Graphite=0}}
-		table.insert(list,nearest)
-	elseif best>3.8 then
-		-- Compact two old piles together to leave room for a new local deposit.
-		local a,b,d=1,2,math.huge
-		for i=1,#list-1 do
-			for j=i+1,#list do
-				local dist=(list[i].pos-list[j].pos).Magnitude
-				if dist<d then a,b,d=i,j,dist end
+local gap=3.31 -- two 1.65-stud pickup targets
+
+local function black(counts)
+	return counts.Graphite>0
+end
+
+local function merge(dest,counts)
+	for k,v in pairs(counts) do dest.counts[k]+=v end
+	return dest.pos
+end
+
+-- Only move the new deposit. Find the nearest free X on the same side of
+-- the barrel. At most 13 occupied intervals (2*gap each) fit in this strip.
+local function freeSpot(list,at)
+	local left,right=at.X,at.X
+	local z=if at.Z<0 then math.min(at.Z,-8) else math.max(at.Z,8)
+	for _=1,#list do
+		local beforeL,beforeR=left,right
+		for _,p in ipairs(list) do
+			local x=p.pos.X
+			if math.abs(p.pos.Z-z)<gap then
+				if math.abs(x-left)<gap then left=x-gap end
+				if math.abs(x-right)<gap then right=x+gap end
 			end
 		end
-		local merged=table.remove(list,b)
-		for k,v in pairs(merged.counts) do list[a].counts[k]+=v end
-		return Piles.add(list,id,at,counts,max)
+		if left==beforeL and right==beforeR then break end
 	end
-	for k,v in pairs(counts) do nearest.counts[k]+=v end
-	return nearest.pos
+	local x=if right>87 or (left>=0 and at.X-left<right-at.X) then left else right
+	return vector.create(x,at.Y,z)
+end
+
+local function compact(list,blockedAt)
+	-- With 14 piles and two groups, a compatible pair always exists.
+	local a,b,best=nil,nil,math.huge
+	for i=1,#list-1 do
+		for j=i+1,#list do
+			if black(list[i].counts)==black(list[j].counts) then
+				local keep,remove=i,j
+				local d=vector.magnitude(list[i].pos-list[j].pos)
+				if blockedAt then
+					-- Prefer freeing a local slot when the entire lane is crowded.
+					local di=vector.magnitude(list[i].pos-blockedAt)
+					local dj=vector.magnitude(list[j].pos-blockedAt)
+					if di<dj then keep,remove=j,i end
+					d+=math.min(di,dj)
+				end
+				if d<best then a,b,best=keep,remove,d end
+			end
+		end
+	end
+	local dest=list[a]
+	merge(dest,table.remove(list,b).counts)
+end
+
+function Piles.add(list,id,at,counts,max)
+	local graphite=black(counts)
+	local nearest,best,blocked=nil,math.huge,false
+	for _,p in ipairs(list) do
+		local d=vector.magnitude(p.pos-at)
+		if d<gap then blocked=true end
+		if black(p.counts)==graphite and d<best then nearest,best=p,d end
+	end
+	if best<=3.8 then return merge(nearest,counts) end
+	local spot=if blocked then freeSpot(list,at) else at
+	if best<=vector.magnitude(spot-at) and nearest.pos.Z*at.Z>0 then return merge(nearest,counts) end
+	if #list>=max then
+		compact(list,if blocked then at else nil)
+		if blocked then spot=freeSpot(list,at) end
+	end
+	table.insert(list,{id=id,pos=spot,counts=table.clone(counts)})
+	return spot
 end
 function Piles.take(list,id,ledger,state)
 	for i,p in ipairs(list) do
@@ -163556,6 +163953,7 @@ if preview then preview:Destroy() end
 require(Core.Desk)()
 local B=require(Core.Balance)
 local W=require(Core.Work)
+local Surface=require(Core.Surface)
 local L=require(script.Parent.Ledger)(B)
 local Piles=require(script.Parent.Piles)
 local sessions={}
@@ -163563,15 +163961,17 @@ local random=Random.new()
 local V=Vector3.new
 
 local function fresh()
-	return {s=L.new(),piles={},start=os.clock(),lastCut=-1,lastUse=-1,
+	return {s=L.new(),grid=Surface.new(B),piles={},start=os.clock(),lastCut=-1,lastUse=-1,
 		lastRequest=os.clock(),tokens=18,scroll=0}
 end
 local function send(p,run,code,amount,fx)
 	local s=run.s
 	if not s.done then s.elapsed=math.floor(os.clock()-run.start) end
-	s.done = s.removed>=B.total
+	local patch=fx and fx.patch
+	if fx then fx.patch=nil end
+	if code=="sync" or code=="spawn" then patch=Surface.snapshot(run.grid) end
 	s.loose=s.removed-s.collected
-	Core.Reply:FireClient(p,s,run.piles,code,amount,fx)
+	Core.Reply:FireClient(p,s,run.piles,code,amount,fx,patch)
 end
 local function spawnAt(p,char)
 	local root=char:WaitForChild("HumanoidRootPart",10)
@@ -163584,7 +163984,7 @@ local function spawnAt(p,char)
 	hum:SetStateEnabled(Enum.HumanoidStateType.Jumping,false)
 	root.AssemblyLinearVelocity=Vector3.zero
 	root.AssemblyAngularVelocity=Vector3.zero
-	char:PivotTo(CFrame.new(W.spawn+V(W.tip(run.s,B),0,0)))
+	char:PivotTo(CFrame.new(W.spawnPoint(run.s))*CFrame.Angles(0,if run.s.side<0 then math.pi else 0,0))
 	send(p,run,"spawn")
 end
 local function join(p)
@@ -163620,11 +164020,11 @@ local function accept(p,verb,a,b,c,d)
 	local head=char and char:FindFirstChild("Head")
 	local hum=char and char:FindFirstChildOfClass("Humanoid")
 	if not head or not hum or hum.Health<=0 then return end
-	local tip=W.tip(s,B)
+	local grid=run.grid
 	if verb=="cancel" then run.stroke=nil run.shop=nil return end
 	if verb=="buy" then
 		run.stroke=nil
-		if not run.shop or (head.Position-W.shop-V(tip,0,0)).Magnitude>12 then
+		if not run.shop or (head.Position-W.cart(s)*W.shop).Magnitude>12 then
 			send(p,run,"far") return
 		end
 		if now-run.lastUse<0.16 then return end
@@ -163636,8 +164036,8 @@ local function accept(p,verb,a,b,c,d)
 	if verb=="begin" then
 		run.stroke=nil
 		if run.shop or c~=s.strokes then return end
-		local hit=W.valid(a,b,tip)
-		if hit then run.stroke={t=now,start=hit,dir=b} end
+		local hit=W.valid(a,b,grid)
+		if hit then run.stroke={t=now,start=hit.point,section=hit.section,dir=b} end
 	elseif verb=="cut" then
 		local active=run.stroke
 		run.stroke=nil
@@ -163645,19 +164045,23 @@ local function accept(p,verb,a,b,c,d)
 		local min=B.effect(s,"Speed")
 		if not (math.abs(d.X)>=min-1 and math.abs(d.X)<=min*2.5 and math.abs(d.Y)<min) then return end
 		local time=now-active.t
-		local point=W.valid(a,b,tip)
-		if not point or (active.start-point).Magnitude>3.8 or active.dir:Dot(b)<0.88 then return end
+		local hit=W.valid(a,b,grid)
+		if not hit or hit.section~=active.section or (active.start-hit.point).Magnitude>3.8 or active.dir:Dot(b)<0.88 then return end
+		local point=hit.point
 		if time<0.045 or time>8 or now-run.lastCut<B.cooldown(s)*0.88 then return end
+		local result=Surface.cut(grid,hit.id,B.effect(s,"Blade"),B.effect(s,"Width"))
+		if not result then return end
 		run.lastCut=now
 		local before=s.removed
-		local yield=L.cut(s,random:NextNumber(),W.material(point.X-tip))
-		local pos=Piles.add(run.piles,s.strokes,W.pilePoint(tip,point),yield,W.maxPiles)
+		s.side=if a.Z<0 then -1 else 1
+		local yield=L.cut(s,random:NextNumber(),result)
+		local pos=Piles.add(run.piles,s.strokes,W.pilePoint(s.side,point),yield,W.maxPiles)
 		send(p,run,if yield.Gold>0 then "gold" else "cut",s.removed-before,
-			{point=point,deposit=pos,counts=yield,sign=math.sign(d.X),tip=tip})
+			{point=point,deposit=pos,counts=yield,sign=math.sign(d.X),patch=result.patch,collapse=result.collapse,section=hit.section})
 	elseif verb=="use" and now-run.lastUse>=0.13 then
 		run.stroke=nil
 		run.lastUse=now
-		local target=W.target(a,b,tip,run.piles)
+		local target=W.target(a,b,grid,run.piles,s)
 		if target.kind~=c or target.id~=d then send(p,run,"far") return end
 		if c=="pile" then
 			local count=Piles.take(run.piles,d,L,s)

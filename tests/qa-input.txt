@@ -1,0 +1,47 @@
+Client 2278, 1164 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 3 strokes 0 removed 0 piles 0 loose 0 bag 0 sold 0 gold 0 coins 0 blade 0 done false progress 0.000% sections 0 of 10
+PASS VirtualInput, walked 3.9461255073547363 studs, idle press 0, drag 12 drift 0
+Rendered tip x=0.0000, body end x=78.85, 5473 vertices verified
+
+iPhone 13 · 844x390
+frames=275 mean_fps=60.01 p95_ms=17.72 worst_ms=19.70
+graphite model/frame samples=18 failures=0
+stroke 3 section 10 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 4 section 10 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 5 section 10 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 6 section 10 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 7 section 10 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 8 section 10 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 9 section 10 yield 4 {"Wood":0,"Paint":0,"Graphite":4,"Gold":0}
+Depth limit reached here
+
+iPhone 7 · 667x375
+frames=314 mean_fps=60.01 p95_ms=17.82 worst_ms=19.30
+graphite model/frame samples=22 failures=0
+stroke 10 section 7 yield 5 {"Wood":0,"Paint":5,"Graphite":0,"Gold":0}
+stroke 11 section 7 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 12 section 7 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 13 section 7 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 14 section 7 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 15 section 7 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 16 section 7 yield 12 {"Wood":12,"Paint":0,"Graphite":0,"Gold":0}
+stroke 17 section 7 yield 4 {"Wood":0,"Paint":0,"Graphite":4,"Gold":0}
+Здесь достигнут предел глубины
+
+Client 666, 374 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 34 strokes 9 removed 93 piles 3 loose 93 bag 0 sold 0 gold 0 coins 0 blade 0 done false progress 0.561% sections 0 of 10
+PASS black graphite pieces on desk 2
+
+Client 666, 374 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 47 strokes 17 removed 174 piles 5 loose 174 bag 0 sold 0 gold 0 coins 0 blade 0 done false progress 0.839% sections 0 of 10
+Rendered tip x=0.0000, body end x=78.85, 5473 vertices verified
+
+[QA +0.1s] start 50 m 10 sections progress 0.008389600837064037 cooldown 0.38
+[QA +20.9s] buy Width 1 at 581 balance 126
+[QA +26.5s] PASS collapse 1 79.945% -> 80.359% -> 100%
+[QA +26.5s] 10.56% strokes 69 piles 4 loose 200
+[QA +26.5s] n=1586 span=26.4s fps=60.0 p95=18.3ms max=43.1ms
+[QA +26.5s] PASS single collapse, 9 more required 69
+Client 666, 374 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 88 strokes 69 removed 776 piles 4 loose 200 bag 0 sold 576 gold 2 coins 126 blade 0 done false progress 10.557% sections 1 of 10
+Rendered tip x=0.0000, body end x=78.85, 5473 vertices verified
