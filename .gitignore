@@ -1,0 +1,9 @@
+*.lock
+*.blend[0-9]*
+*.zip
+*.rbxlx
+!Sharpen.rbxlx
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

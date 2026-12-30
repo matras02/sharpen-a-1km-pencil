@@ -1,0 +1,28 @@
+PASS: ledger transactions, material boundaries, conservation, capacity, replay and restart checks
+PASS: 2000 deposits, 14-pile limit, compaction, stale IDs, per-material sales and exact proceeds
+Simulated purchase timeline, balanced route without bonus drops
+  01:13    1.4%  Blade  1   paid  780   balance   87
+  02:22    2.9%  Bag    1   paid  700   balance  252
+  04:03    5.3%  Width  1   paid  810   balance  885
+  05:25    7.6%  Speed  1   paid  730   balance 1594
+  06:42   10.0%  Scoop  1   paid  650   balance 2382
+  07:55   12.4%  Width  2   paid 3150   balance  675
+  09:54   17.2%  Blade  2   paid 2950   balance  606
+  11:39   21.9%  Bag    2   paid 2350   balance 1138
+  12:58   25.7%  Speed  2   paid 2750   balance  687
+  14:11   29.5%  Scoop  2   paid 2000   balance  986
+  17:32   41.0%  Blade  3   paid 6800   balance 1106
+  20:32   52.4%  Width  3   paid 6950   balance 1076
+  22:20   60.0%  Speed  3   paid 5650   balance   28
+  24:50   71.5%  Bag    3   paid 4800   balance 2146
+  26:02   77.2%  Scoop  3   paid 3950   balance 1656
+Balanced, no gold      total 30:02   affordable 01:06   buy 01:13   strokes 1281   scoops 123   sales 27   upgrades 15   earned 57033   gold 0   Q1 12:28   Q4 04:38
+Paint contact, no gold total 28:58   affordable 01:06   buy 01:13   strokes 1249   scoops 114   sales 26   upgrades 15   earned 71174   gold 0   Q1 12:34   Q4 04:43
+Graphite, no gold      total 27:36   affordable 01:06   buy 01:13   strokes 1212   scoops 102   sales 24   upgrades 15   earned 113691   gold 0   Q1 12:34   Q4 04:29
+Cutting, no gold       total 29:52   affordable 01:06   buy 01:13   strokes 1231   scoops 153   sales 29   upgrades 15   earned 59919   gold 0   Q1 12:33   Q4 04:51
+Carrying, no gold      total 31:47   affordable 01:06   buy 01:13   strokes 1436   scoops 90   sales 23   upgrades 15   earned 59911   gold 0   Q1 14:16   Q4 04:50
+Quick swipes, -25%     total 24:35   affordable 00:52   buy 00:59   strokes 1272   scoops 118   sales 27   upgrades 15   earned 63473   gold 37   Q1 10:26   Q4 03:48
+Slow swipes, +25%      total 34:53   affordable 01:20   buy 01:27   strokes 1272   scoops 118   sales 27   upgrades 15   earned 63473   gold 37   Q1 14:44   Q4 05:33
+balanced, 100 seeds with bonus drops   mean 29:51   min 29:38   max 29:58
+cutting, 100 seeds with bonus drops   mean 29:30   min 29:23   max 29:52
+carrying, 100 seeds with bonus drops   mean 31:33   min 31:03   max 31:34

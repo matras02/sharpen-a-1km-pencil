@@ -1,0 +1,69 @@
+FULLLOG
+[QA +0.1s] start 603 of 40320 cooldown 0.38 
+[QA +15.7s] buy Width 1 at 1158 balance 319 
+[QA +29.6s] FAIL AssistantCommand:59: expected sold, received timeout at 1738 
+[QA +0.1s] start 1738 of 40320 cooldown 0.38 
+[QA +1.3s] buy Speed 1 at 1738 balance 458 
+[QA +13.5s] buy Bag 1 at 2318 balance 799 
+[QA +13.8s] buy Scoop 1 at 2318 balance 149 
+[QA-meter] 10% n=1455 span=24.2s fps=60.0 p95=18.1ms max=19.7ms piles=2 loose=774 replies=73
+[QA +44.5s] 10% strokes 231 piles 2 loose 774 
+[QA +49.9s] buy Width 2 at 4238 balance 146 
+[QA +79.7s] buy Blade 2 at 6163 balance 164 
+[QA-meter] 20% n=3515 span=58.6s fps=60.0 p95=18.1ms max=31.2ms piles=1 loose=979 replies=175
+[QA +103.1s] 20% strokes 382 piles 1 loose 979 
+[QA +105.2s] buy Speed 2 at 8083 balance 474 
+[QA +127.8s] buy Bag 2 at 10003 balance 1006 
+[QA +145.2s] buy Scoop 2 at 11533 balance 1392 
+[QA-meter] 30% n=2878 span=48.0s fps=60.0 p95=18.1ms max=32.2ms piles=2 loose=583 replies=163
+[QA +151.0s] 30% strokes 516 piles 2 loose 583 
+[QA-meter] 40% n=2499 span=41.6s fps=60.0 p95=18.1ms max=20.6ms piles=1 loose=1561 replies=145
+[QA +192.7s] 40% strokes 651 piles 1 loose 1561 
+[QA +194.6s] buy Width 3 at 16153 balance 1539 
+[QA-meter] 50% n=2229 span=37.1s fps=60.0 p95=18.0ms max=24.9ms piles=2 loose=985 replies=127
+[QA +229.8s] 50% strokes 763 piles 2 loose 985 
+[QA +236.5s] buy Blade 3 at 20761 balance 1829 
+[QA +261.1s] buy Speed 3 at 23827 balance 870 
+[QA-meter] 60% n=2032 span=33.9s fps=60.0 p95=18.1ms max=38.6ms piles=1 loose=397 replies=116
+[QA +263.7s] 60% strokes 861 piles 1 loose 397 
+[QA +282.3s] buy Bag 3 at 26893 balance 858 
+[QA-meter] 70% n=1592 span=26.5s fps=60.0 p95=18.3ms max=24.3ms piles=2 loose=1357 replies=107
+[QA +290.2s] 70% strokes 957 piles 2 loose 1357 
+[QA +298.8s] buy Scoop 3 at 29203 balance 452 
+[QA-meter] 80% n=1585 span=26.4s fps=60.0 p95=18.2ms max=22.5ms piles=2 loose=3085 replies=104
+[QA +316.6s] 80% strokes 1053 piles 2 loose 3085 
+[QA-meter] 90% n=1414 span=23.6s fps=60.0 p95=18.7ms max=21.2ms piles=4 loose=7117 replies=96
+[QA +340.2s] 90% strokes 1149 piles 4 loose 7117 
+[QA-meter] 100% n=1412 span=23.5s fps=60.0 p95=18.2ms max=21.6ms piles=5 loose=11136 replies=96
+[QA +363.7s] 100% strokes 1245 piles 5 loose 11136 
+[QA +365.1s] PASS final 40320 strokes 1245 gold 22 taken 29184 earned 45472 elapsed 497 sales 22 pickups 84 upgrades 13 
+[QA +365.1s] peak piles 5 peak loose 11136 request timeouts 0 overlay still visible after X 0 
+[QA +365.1s] PASS completion screen. Inspect and click Restart to test the next session. 
+
+DONESTATE
+{"state":{"removed":40320,"elapsed":497,"done":true,"levels":{"Blade":3,"Bag":3,"Speed":3,"Scoop":3,"Width":3},"coins":452,"inventory":{"Wood":0,"Paint":0,"Graphite":0,"Gold":0},"loose":11136,"earned":45472,"gold":22,"used":0,"collected":29184,"strokes":1245,"sold":29184},"tip":60,"viewport":"2278, 1164","pileCount":5,"cart":60,"geometry":171,"near":67.6611099243164}
+
+RESETLOG
+Client 2278, 1164 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 0 strokes 0 removed 0 piles 0 loose 0 bag 0 sold 0 gold 0 coins 0 blade 0 done false
+Rendered tip x=0.0000, body end x=78.85
+PASS reset, spawn and clean HUD
+
+RESETSTATE
+{"state":{"removed":0,"elapsed":1,"done":false,"levels":{"Blade":0,"Bag":0,"Speed":0,"Scoop":0,"Width":0},"coins":0,"inventory":{"Wood":0,"Paint":0,"Graphite":0,"Gold":0},"loose":0,"earned":0,"gold":0,"used":0,"collected":0,"strokes":0,"sold":0},"tip":0,"viewport":"2278, 1164","pileCount":0,"cart":0,"geometry":1,"near":6.015070915222168}
+
+DESKTOPLOG
+Client 2278, 1164 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 17 strokes 0 removed 0 piles 0 loose 0 bag 0 sold 0 gold 0 coins 0 blade 0 done false
+PASS VirtualInput, walked 3.753636598587036 studs, idle press 0, drag 12 drift 0
+Rendered tip x=0.0179, body end x=78.85
+
+MENULOG
+Client 2278, 1164 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 22 strokes 1 removed 12 piles 1 loose 12 bag 0 sold 0 gold 0 coins 0 blade 0 done false
+Rendered tip x=0.0179, body end x=78.85
+
+STALELOG
+Client 2278, 1164 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 23 strokes 1 removed 12 piles 1 loose 12 bag 0 sold 0 gold 0 coins 0 blade 0 done false
+Rendered tip x=0.0179, body end x=78.85

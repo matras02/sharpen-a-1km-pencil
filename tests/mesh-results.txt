@@ -1,0 +1,11 @@
+Plane       2208 vertices  4172 triangles  61 closed shells
+Wood          68 vertices   132 triangles   1 closed shells
+Paint         68 vertices   132 triangles   1 closed shells
+Gold          74 vertices   140 triangles   2 closed shells
+Graphite      72 vertices   128 triangles   4 closed shells
+Bag         1026 vertices  1896 triangles  39 closed shells
+Lamp        1046 vertices  1960 triangles  33 closed shells
+Vise         680 vertices  1272 triangles  22 closed shells
+Pencil       919 vertices  1806 triangles   8 closed shells
+Tail         522 vertices  1036 triangles   2 closed shells
+Passed. All rounded triangles nondegenerate, watertight and outward-facing per shell.

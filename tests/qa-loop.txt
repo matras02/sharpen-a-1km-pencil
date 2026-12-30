@@ -1,0 +1,46 @@
+LOAD
+Client 2278, 1164 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 32 strokes 1 removed 12 piles 1 loose 12 bag 0 sold 0 gold 0 coins 0 blade 0 done false
+Rendered tip x=0.0179, body end x=78.85
+PASS hold, zero movement, upward aim
+Before valid work: n=87, 1.45s, 60.1 FPS, p95 17.8 ms, worst 18.0 ms
+Repeated strokes: n=1391, 23.18s, 60.0 FPS, p95 18.0 ms, worst 20.0 ms
+Rendered tip x=0.8750, body end x=78.85
+PASS stroke yields, material types, no automatic collection
+t 56 strokes 49 removed 588 piles 1 loose 588 bag 0 sold 0 gold 1 coins 0 blade 0 done false
+Accumulated shavings: n=90, 1.50s, 60.0 FPS, p95 18.0 ms, worst 18.4 ms
+
+COLLECT
+Client 2278, 1164 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 72 strokes 49 removed 588 piles 1 loose 444 bag 144 sold 0 gold 1 coins 0 blade 0 done false
+PASS manual collection, full bag refusal, overflow preserved
+t 74 strokes 49 removed 588 piles 1 loose 12 bag 576 sold 0 gold 1 coins 0 blade 0 done false
+
+SELL
+Client 2278, 1164 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 74 strokes 49 removed 588 piles 1 loose 12 bag 576 sold 0 gold 1 coins 0 blade 0 done false
+Wood 399 x 1
+Paint 116 x 2
+Graphite 60 x 4
+Gold 1 x 90
+PASS sale 961 and repeated sale
+t 75 strokes 49 removed 588 piles 1 loose 12 bag 0 sold 576 gold 1 coins 961 blade 0 done false
+
+SHOP
+Client 2278, 1164 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 76 strokes 49 removed 588 piles 1 loose 12 bag 0 sold 576 gold 1 coins 961 blade 0 done false
+PASS workshop reached
+
+BUY
+Client 2278, 1164 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 77 strokes 49 removed 588 piles 1 loose 12 bag 0 sold 576 gold 1 coins 961 blade 0 done false
+PASS insufficient funds
+PASS first upgrade 780 and stale purchase
+t 78 strokes 49 removed 588 piles 1 loose 12 bag 0 sold 576 gold 1 coins 181 blade 1 done false
+
+AFTER
+Client 2278, 1164 Enum.CameraMode.LockFirstPerson Enum.CameraType.Custom
+t 79 strokes 49 removed 588 piles 1 loose 12 bag 0 sold 576 gold 1 coins 181 blade 1 done false
+Rendered tip x=0.8973, body end x=78.85
+PASS improved stroke 12 -> 15
+t 80 strokes 50 removed 603 piles 1 loose 27 bag 0 sold 576 gold 1 coins 181 blade 1 done false
