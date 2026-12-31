@@ -3,7 +3,7 @@
 local Mesh=require(script.Parent.Mesh)
 local V,F,R=Vector3.new,CFrame.new,CFrame.Angles
 local function curl()
-	local data={v={},f={},c={0xE99B4B,0xFBD589,0xFFE5AD,0xFF9718}}
+	local data={v={},f={},c={0xAE7540,0xDDB587,0xF4D6A9,0xA45816}}
 	for i=0,15 do
 		local t=i*.53
 		local radius=.11+.34*i/15

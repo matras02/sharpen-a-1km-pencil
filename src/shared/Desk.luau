@@ -1,192 +1,175 @@
--- Fixed collision for the full kilometre. Each client carries a small pool
--- of architectural bays and ruler marks that follow their part of the desk.
+-- Fixed millwork and a travelling set of detailed bays for a 3,600 stud shop.
 local C=require(script.Parent.Craft)
 local V,F,R=Vector3.new,CFrame.new,CFrame.Angles
-local wood,metal=Enum.Material.Wood,Enum.Material.Metal
-local oak,umber,honey,ivory="A56743","684034","E7A858","FFEDC3"
-local teal,ink,brass="337875","243F51","F1AB38"
+local wood,metal,plaster=Enum.Material.Wood,Enum.Material.Metal,Enum.Material.Plaster
+local oak,umber,honey,ivory="775138","392C24","B88852","E3D8C0"
+local painted,ink,brass="4A5149","292D2B","BF975E"
 local function box(model,name,pose,w,h,d,color,material,solid)
-	return C.part(model,name,V(w,h,d),pose,color,material,solid)
+	local p=C.part(model,name,V(w,h,d),pose,color,material,solid)
+	return p
 end
 local function room()
-	local light=game:GetService("Lighting")
-	light.ClockTime=13.2
-	light.GeographicLatitude=42
-	light.Brightness=1.96
-	light.Ambient=Color3.fromRGB(142,140,146)
-	light.OutdoorAmbient=Color3.fromRGB(163,164,168)
-	light.GlobalShadows=true
-	light.EnvironmentDiffuseScale=.39
-	light.EnvironmentSpecularScale=.35
-	light.ShadowSoftness=.3
-	light.ExposureCompensation=-.04
-	light.ColorShift_Top=Color3.fromRGB(255,235,216)
+	local l=game:GetService("Lighting")
+	l.ClockTime=13.8
+	l.GeographicLatitude=-31
+	l.Brightness=3.55
+	l.Ambient=Color3.fromRGB(127,130,138)
+	l.OutdoorAmbient=Color3.fromRGB(142,147,157)
+	l.GlobalShadows=true
+	l.EnvironmentDiffuseScale=.69
+	l.EnvironmentSpecularScale=.73
+	l.ShadowSoftness=.25
+	l.ExposureCompensation=.27
+	l.ColorShift_Top=Color3.fromRGB(255,215,164)
+	l.ColorShift_Bottom=Color3.fromRGB(206,184,147)
+	local function effect(kind,props)
+		local fx=l:FindFirstChild(kind) or Instance.new(kind)
+		for k,v in pairs(props) do fx[k]=v end
+		fx.Parent=l
+	end
+	effect("ColorCorrectionEffect",{Saturation=-.10,Contrast=.045,Brightness=.012,TintColor=Color3.fromRGB(255,249,239)})
+	effect("BloomEffect",{Intensity=.19,Size=28,Threshold=1.36})
+	effect("DepthOfFieldEffect",{FarIntensity=.17,FocusDistance=22,InFocusRadius=24,NearIntensity=.05})
+	effect("Atmosphere",{Density=.314,Offset=.18,Color=Color3.fromRGB(212,209,196),Decay=Color3.fromRGB(149,143,133),Haze=1.72,Glare=.15})
 	if workspace:FindFirstChild("DrawingDesk") then return end
 	local model=C.model(nil,"DrawingDesk")
 	local function barrier(pose,w,d)
 		local p=box(model,"Boundary",pose,w,75,d,ivory,nil,true)
-		p.Transparency=1 p.CastShadow=false
+		p.Transparency=1 p.CastShadow=false p.CanQuery=true
 	end
-	-- Three lengths below the part size limit. Seven continuous maple planks
-	-- lie on a solid base. The ruler and all scenery have no collision.
 	for i=0,2 do
 		local x=570+1230*i
 		box(model,"Underframe",F(x,-2.36,0),1230,3.8,98,umber,wood,true)
 		for j=-3,3 do
-			box(model,"Maple",F(x,-.25,14*j),1230,.5,13.968,
-				({"C18553","CC915B","C78E59","CD955E"})[j%4+1],wood,true)
+			box(model,"Plank",F(x,-.25,14*j),1230,.5,13.964,"895C3E",wood,true)
 		end
 		for _,s in {-1,1} do
 			barrier(F(x,35,s*46),1230,.35)
-			box(model,"Paint",F(x,34,52*s),1230,92,1.8,"AECFCA")
-			box(model,"Panelling",F(x,4,50.75*s),1230,17,.88,teal,wood)
-			box(model,"Rail",F(x,12.5,50*s),1230,1.15,1.5,"215052")
-			box(model,"Ledge",F(x,13.24,49.83*s),1230,.48,2,honey,wood)
+			box(model,"Skirting",F(x,-.57,52*s),1230,14.4,1.8,"494339",wood)
+			box(model,"Cornice",F(x,62,52*s),1230,20,2.2,"B4ADA0",plaster)
+			box(model,"Trim",F(x,5.4,50.7*s),1230,.71,1.16,umber,wood)
 		end
+		box(model,"Ceiling",F(x,70,0),1230,3.2,107,"797364",wood)
+		box(model,"Wall",F(x,29,52),1230,46,2,"8F9289",plaster)
+		box(model,"Panel",F(x,13,50.56),1230,14.3,.94,painted,wood)
+		box(model,"Chair rail",F(x,20.1,50.04),1230,.8,1.85,umber,wood)
 		local off=1200*i+600
-		box(model,"Boxwood rule",F(off,.043,21),1200,.085,6.35,"F8C660",wood)
+		box(model,"Inlaid ruler",F(off,.076,21),1200,.132,4.52,"B99561",wood)
 		for _,s in {-1,1} do
-			box(model,"Rule trim",F(off,.053,21+3.1*s),1200,.121,.155,umber)
+			box(model,"Edging",F(off,.11,21+2.25*s),1200,.082,.08,"725539",metal)
 		end
+	end
+	-- Real window openings. Opaque piers and lintels cast the sun pattern.
+	for i=0,19 do
+		box(model,"Pier",F(101+180*i,29,-52),78,46,2.5,"B7A997",plaster)
 	end
 	for _,s in {-1,1} do
 		local x=1800+1845*s
 		barrier(F(x-s,35,0),.35,98)
-		box(model,"End wall",F(x+s,36,0),2,90,104,"E1CCA8")
-		box(model,"Wainscot",F(x-.7*s,4,0),1.5,17,103,teal,wood)
-		box(model,"Rail",F(x-1.6*s,12.58,0),2,1.24,103,honey,wood)
-		box(model,"Capped rule",F(1800+1800.9*s,.065,21),1.82,.13,6.35,brass,metal)
+		box(model,"End wall",F(x+s,36,0),2,90,104,"978F7F",plaster)
+		box(model,"Wainscot",F(x-.7*s,4,0),1.5,17,103,painted,wood)
+		box(model,"Rail",F(x-1.6*s,12.58,0),2,1.24,103,oak,wood)
 	end
 	local spawn=Instance.new("SpawnLocation")
 	spawn.Anchored=true spawn.Duration=0
 	spawn.Transparency=1 spawn.CanCollide=false spawn.CanTouch=false spawn.CanQuery=false
-	spawn.Size=V(2,.2,2) spawn.Position=V(-6,.07,14) spawn.Parent=model
+	spawn.Size=V(2,.2,2) spawn.Position=V(-2.5,.07,14) spawn.Parent=model
 	model.Parent=workspace
 end
 
-local function window(m,pose)
-	local function frame(x,y,z,w,h,d,color,material)
-		return box(m,"Sash",pose*F(x,y,z),w,h,d,color,material)
-	end
-	-- A recessed pale sky, angular treetops and soft geometric cloud banks.
-	local sky=frame(0,29,0,66,34,.5,"A9DBEE")
-	sky.CastShadow=false
-	for i=-1,1 do
-		frame(16*i,35+math.sin(i*3.6)*5,.48,13,2.1,.42,"F2F9EB").CastShadow=false
-		frame(16*i+1,36.3+math.sin(i*3.6)*5,.48,6.8,1.4,.42,"F2F9EB").CastShadow=false
-	end
-	for j=-3,3 do
-		local at=pose*F(8.76*j,14+3*math.sin(1.7*j),.94)*R(0,0,.65-.13*(j%3))
-		box(m,"Canopy",at,10,10,.74,({"8FBF7A","B7CF76","72B497"})[j%3+1]).CastShadow=false
+local function millwork(m,x)
+	local function beam(y,z,w,h,d,col,mat,dx)
+		return box(m,"Moulding",F(x+(dx or 0),y,z),w,h,d,col,mat)
 	end
 	for _,s in {-1,1} do
-		frame(33*s,29,1.29,2.2,36.6,3.4,oak,wood)
-		frame(31.6*s,29,1.35,.8,34.2,2.5,ivory)
-		frame(0,29+17.45*s,1.66,68.3,1.84,3.85,oak,wood)
+		beam(29,-51,2.2,48.5,3.7,umber,wood,51*s)
+		beam(29,-49.7,.58,48.1,1.67,honey,wood,51.25*s)
+		beam(29,-50,1.11,45.4,2.11,ivory,wood,49.5*s)
+		beam(29+23.1*s,-51,104.1,2.25,3,oak,wood)
+		beam(29+22.1*s,-50,100,.87,2,ivory,wood)
 	end
-	for j=-1,1 do frame(15.7*j,29,1.97,if j==0 then 1.66 else .82,33.3,1.02,ivory) end
-	frame(0,31,2,63.4,1.03,1.21,ivory)
-	frame(0,12.3,3.6,69,1.03,7.5,honey,wood)
-end
-
-local function plant(m,base)
-	local function pot(y,h,d,color)
-		C.round(m,V(h,d,d),base*F(0,y,0)*R(0,0,math.pi/2),color)
+	beam(6,-49.1,108,1.18,7.2,oak,wood)
+	beam(5.3,-46.6,107,.36,1.88,umber,wood)
+	for j=-2,2 do
+		beam(29,-50.55,.84,44.1,1.38,ink,metal,j*16.5)
+		beam(29,-49.8,.22,44.1,.18,brass,metal,j*16.5-.22)
 	end
-	pot(3.84,7.68,9.3,"C75B38")
-	pot(7.23,1.88,10.48,"F68648")
-	pot(8.2,.15,9.04,"674131")
-	pot(4.64,.62,9.4,"FBD082")
-	for j=1,8 do
-		local h=9+2*(j%4)
-		local leaf=Instance.new("WedgePart")
-		leaf.Name="Leaf"
-		leaf.Size=V(.65,5,h)
-		leaf.CFrame=base*F(0,7.82,0)*R(0,2.4*j,0)*R(-.38-.146*j,0,0)*F(0,0,.5*h)
-		leaf.Color=Color3.fromHex(({"449869","8BC557","579D48","ABC853"})[j%4+1])
-		leaf.Anchored=true leaf.CanTouch=false leaf.CanCollide=false leaf.CanQuery=false
-		leaf.Parent=m
+	for _,y in {20.4,36.64} do
+		beam(y,-50.17,99,.8,1.94,ink,metal)
+		beam(y+.3,-49.1,99,.11,.21,"90816B",metal)
+	end
+	-- Tilted oak blinds at the top of the window, with woven draw cords.
+	for j=0,5 do
+		box(m,"Blind",F(x,51-j*1.23,-48)*R(-.38,0,0),99,.16,2.47,if j%2==0 then "745439" else "624733",wood)
+	end
+	for _,d in {-44,-17,17,44} do beam(48,-46.96,.14,7.51,.15,"574431",nil,d) end
+	for _,dx in {-40,11,62,115} do
+		beam(64,0,2.4,9,104,"453328",wood,dx-11)
+		beam(59.3,0,3.2,.92,104,"35271C",wood,dx-11)
 	end
 end
 
-local colors={"D65B4C","1F8790","F7B44C","465F80","43A78A"}
-local function cabinet(m,base,seed)
-	local function b(x,y,z,w,h,d,col,mat)
-		box(m,"Oak cabinet",base*F(x,y,z),w,h,d,col,mat)
+local function cabinet(m,x,z)
+	local frame=F(x,0,z)*R(0,if z>0 then math.pi else 0,0)
+	local function slab(x,y,z,w,h,d,c,mat)
+		return box(m,"Cabinet",frame*F(x,y,z),w,h,d,c,mat or wood)
 	end
-	b(0,17.4,0,40,35,2,umber,wood)
-	for _,s in {-1,1} do b(19.2*s,17.65,4.52,1.6,35.35,9.04,oak,wood) end
-	for _,y in {12.9,34.66} do b(0,y,4.49,41,1.35,9.6,honey,wood) end
-	for j=-1,1 do
-		b(12.1*j,6.11,4.5,11.86,11.9,8.35,oak,wood)
-		b(12.1*j,8.4,8.74,5,2,.4,brass,metal)
-		b(12.1*j,8.4,8.98,4.22,1.36,.15,ivory)
-		b(12.1*j,4.7,9.24,4.15,1,1.55,umber,metal)
+	slab(0,23,0,60,46,1.3,"362B23")
+	for _,u in {-29.5,0,29.5} do slab(u,23,5,1.22,46,11,umber) end
+	for i=0,4 do
+		slab(0,11*i+1,5,60,.92,11,oak)
+		slab(0,11*i+1,10.48,60,.41,.38,"BC9260")
 	end
-	for j=-4,4 do
-		local h=13+(j+seed)%4*1.72
-		b(4*j,13.58+.5*h,4.54,3.89,h,7.84,colors[(j+seed)%5+1])
-		b(4*j,16.76,8.5,3.9,.65,.14,ivory)
+	for j=-2,1 do
+		local dx=j*14.5+7.25
+		for i=1,3 do
+			slab(dx,i*5.49-1.8,8,13.84,5.31,4,if i%2==0 then "7B5B41" else "694932")
+			slab(dx,i*5.49-1.4,10.15,3.94,1.85,.3,brass,metal)
+			slab(dx,i*5.49-1.4,10.32,3.2,1.25,.1,ivory)
+			slab(dx,i*5.49-2.95,10.66,4.01,.41,1.33,"504330",metal)
+		end
+	end
+	local colors={"49372F","483F39","484E45","794732","B39B69","495552","665040"}
+	for s=1,2 do
+		for i=1,15 do
+			local h=6.25+3.45*math.noise(i*8.15,s*.78)
+			local dx=i*2.88-27.5
+			slab(dx,12+11*s+h/2,4.75,2.77,h,7.8,colors[(i+2*s)%7+1],Enum.Material.Leather)
+			slab(dx,13+11*s,8.7,2.62,.19,.12,brass,metal)
+		end
 	end
 end
-
-local function notebooks(m,base,seed)
-	for i=0,2 do
-		local cover=colors[(i+seed)%5+1]
-		local q=base*F(0,i*3.02,0)*R(0,.08*i-.06,0)
-		box(m,"Paper",q*F(0,1.5,0),21,2.56,13.6,ivory)
-		for _,y in {.115,2.885} do box(m,"Cloth",q*F(0,y,0),21.84,.23,14.4,cover) end
-		box(m,"Spine",q*F(-10.68,1.5,0),.83,2.89,14.42,cover)
-		box(m,"Bookmark",q*F(7.5,1.5,0),1.04,3.04,14.5,ink)
-	end
-end
-
 local function bay(seed)
-	local m=C.model(nil,"Studio bay")
-	window(m,F(24,0,-49.56))
-	plant(m,F(6,0,-36))
-	notebooks(m,F(31,0,-32)*R(0,-.17,0),seed)
-	cabinet(m,F(85,0,-48.9),seed)
-	window(m,F(84,0,49.56)*R(0,math.pi,0))
-	cabinet(m,F(1,0,48.9)*R(0,math.pi,0),seed+2)
-	-- The cabinet and books sit beyond the player's walking lanes.
-	-- A large pennant is visible above the shaft when approaching a milestone.
-	box(m,"Post",F(0,12.6,-25),.57,25.2,.57,ink,metal)
-	box(m,"Top",F(0,25.56,-25),1.12,1.12,1.12,brass,metal)
-	local flag=box(m,"Pennant",F(-6.48,21.14,-25)*R(0,-.23,0),13,6,.47,"207465")
-	local number=C.label(flag,"0 м",ivory,Enum.NormalId.Back,16)
-	local back=C.label(flag,"0 м",ivory,Enum.NormalId.Front,16)
-	m.WorldPivot=F()
-	return m,function(i)
-		local label=if i==20 then "1 КМ" else tostring(i*50).." м"
-		number.Text=label back.Text=label
-		flag.Color=Color3.fromHex(if i==20 then "D44539" elseif i%2==0 then "207465" else "BA5140")
+	local m=C.model(nil,"Millwork")
+	millwork(m,11)
+	cabinet(m,101,-49)
+	if seed%2==1 then cabinet(m,45,49) end
+	for i=0,8 do
+		box(m,"Panel",F(20*i-40,13,49.72),.65,14.3,1.21,"383D37",wood)
 	end
+	local plaque=box(m,"Distance",F(71,32,-50.15),13,5.9,.61,ink,metal)
+	local label=C.label(plaque,"","A19784",Enum.NormalId.Back,18)
+	label.Parent.LightInfluence=.78
+	m.WorldPivot=F()
+	return m,function(i) label.Text=tostring(i*50).." м" end
 end
-
--- One tile spans exactly twenty metres. Labels are oriented towards the
--- player's starting side and use integer distances even at a tile boundary.
 local function marks()
 	local m=C.model(nil,"Graduations")
 	local labels={}
 	for k=0,19 do
-		local h=if k%5==0 then 3.04 else 1.48
-		local tick=box(m,"Tick",F(k*3.6,.107,18+h/2),if k%5==0 then .19 else .114,.044,h,ink)
-		tick.CastShadow=false
+		local h=if k%5==0 then 1.91 else 1.02
+		box(m,"Tick",F(k*3.6,.16,18.9+h/2),if k%5==0 then .135 else .074,.035,h,umber).CastShadow=false
 		if k%5==0 then
-			local p=box(m,"Stamp",F(k*3.6,.107,22.37)*R(-math.pi/2,0,0),7.8,2.37,.022,ivory)
+			local p=box(m,"Stamp",F(k*3.6,.158,21.97)*R(-math.pi/2,0,0),5,1.76,.022,ivory)
 			p.Transparency=1
-			local label=C.label(p,"0",ink,Enum.NormalId.Back,22)
-			label.Parent.MaxDistance=125
+			local label=C.label(p,"0","33291F",Enum.NormalId.Back,30)
+			label.Parent.MaxDistance=108 label.Parent.LightInfluence=.82
 			labels[k]=label
 		end
 	end
 	m.WorldPivot=F()
-	return m,function(i)
-		for k,lab in pairs(labels) do lab.Text=tostring(i*20+k) end
-	end
+	return m,function(i) for k,lab in pairs(labels) do lab.Text=tostring(i*20+k) end end
 end
-
 local function pool(parent,make,count,pitch,last)
 	local slots={}
 	for index=1,count do
@@ -208,20 +191,27 @@ local function pool(parent,make,count,pitch,last)
 		end
 	end
 end
-
 return function(preview)
-	local client=game:GetService("RunService"):IsClient()
-	if preview or not client then room() end
-	if not client and not preview then return end
+	if preview or not game:GetService("RunService"):IsClient() then room() end
+	if not preview and not game:GetService("RunService"):IsClient() then return end
 	local root=workspace
 	if preview then root=workspace:FindFirstChild("EditorPreview") or C.model(workspace,"EditorPreview") end
 	local old=root:FindFirstChild("Desk details")
 	if old then old:Destroy() end
 	local detail=C.model(root,"Desk details")
+	local props=C.model(detail,"Stationery")
+	require(script.Parent.Fittings)(props)
+	props.WorldPivot=F()
 	local bays=pool(detail,bay,3,180,20)
 	local ticks=pool(detail,marks,3,72,49)
+	local last
 	local function update(x)
 		bays(x) ticks(x)
+		local i=math.clamp(math.floor((x+44)/180),0,19)
+		if i~=last then
+			props:PivotTo(F(i*180,0,0))
+			last=i
+		end
 	end
 	update(0)
 	return update

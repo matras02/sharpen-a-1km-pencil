@@ -1,6 +1,6 @@
 -- The single stock is 3,600 studs long. A jacket has six faces and one lead.
 local B = {
-	length=1000, unit=3.6, step=2, axis=7.8, radius=9, core=2.22, reach=27,
+	length=1000, unit=3.6, step=2, axis=7.8, radius=9, core=2.22, reach=19,
 	wood=4, lead=8, milestone=50,
 	costs={100,580,1720,4110,7950},
 	power={1,1,2,2,4,4},

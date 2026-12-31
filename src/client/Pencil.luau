@@ -12,9 +12,9 @@ local flat=B.radius*math.cos(pi/6)
 local length=180
 local cap=40
 local stock={
-	0xFFB91C,0xF3940A,0xFFD956,0xDE740F,0xFFF19F,
-	0xF4C385,0xFDD69C,0xFBCC8B,0xECAF65,0xF6BF77,0xFFDFAC,0xD68642,
-	0x2C2B3D,0x383748,0x1C1D2D,0x555365,0x404154,
+	0xCD8126,0xB97122,0xD79846,0x84400F,0xE0B672,
+	0xD4A776,0xDCAF7F,0xD8AB7D,0xC79968,0xCFA16F,0xE3B889,0xB57F4E,
+	0x353639,0x383A3A,0x292827,0x4C4D50,0x3E4042,
 	0xE2B268,0xFFDE91,0x976247,0x283748,0xDF5345,0xF17A68
 }
 local lanes={}
@@ -108,6 +108,16 @@ local function makeTip()
 	end)
 	band(rows[5],rows[6],12)
 	band(rows[6],rows[7],paint)
+	-- Place the natural fibres along the cut. The lead and lacquer sample a
+	-- reserved white patch, so changing the cedar does not tint the lead.
+	local blank=Vector2.new(.008,.008)
+	raw.uv={[endPt]=blank}
+	for i,row in ipairs(rows) do
+		for j,id in pairs(row) do
+			local u=if i==3 then .035 elseif i==4 then .035+.928*(.23+.56*((j*13)%17)/17) else .963
+			raw.uv[id]=if i<3 or i>5 then blank else Vector2.new(u,.035+.92*math.abs(j-N/2)/(N/2))
+		end
+	end
 	local part,em,ids,center=Mesh.build(raw,"Cedar and graphite",true)
 	local function set(id,pt) em:SetPosition(ids[id],pt-center) end
 	local function deform(start,point,offsets)
@@ -140,9 +150,10 @@ local function makeTip()
 	return part,em,deform
 end
 
-return function(parent)
+return function(parent,grain)
 	local model=C.model(parent,"One kilometre")
 	local tip,tipMesh,deform=makeTip()
+	if grain then tip.TextureContent=Content.fromObject(grain) end
 	tip.Parent=model
 	local shaft,barrelMesh=Mesh.build(barrel(),"Hexagonal lacquer")
 	local eraser,endMesh=Mesh.build(tail(),"Brass ferrule and eraser")
@@ -160,9 +171,10 @@ return function(parent)
 	-- Only stamp nearby stock. Both sides are legible at the work position.
 	local stamps={}
 	for i=1,6 do
-		local s=C.part(model,"Gold stamp",V(19,3.8,.015),F(),"FFFFFF")
+		local s=C.part(model,"Gold stamp",V(21,2.4,.015),F(),"FFFFFF")
 		s.Transparency=1
-		local lab=C.label(s,"★  HB   •   1 KM  ★","69310E",Enum.NormalId.Back,24)
+		local lab=C.label(s,"Nº  01      /      HB     •     1000 M","69310E",Enum.NormalId.Back,24)
+		lab.Parent.LightInfluence=.78
 		lab.Parent.MaxDistance=145
 		lab.Parent.Active=false
 		stamps[i]=s
@@ -174,7 +186,15 @@ return function(parent)
 		p.Transparency=1 p.CastShadow=false
 		boxes[i]=p
 	end
-	local lastRoll,lastStart,stampX
+	-- Sleeves approximate the carved cone without blocking the route under
+	-- the elevated lead. Follow the average rim as successive faces recede.
+	local sleeves={}
+	for i=1,5 do
+		local p=C.part(model,"Solid taper",V(1,1,1),F(),"FFFFFF",nil,true,Enum.PartType.Cylinder)
+		p.Transparency=1 p.CastShadow=false
+		sleeves[i]=p
+	end
+	local lastRoll,lastStart,stampX,lastWood
 	function api:shape(start,point,offsets,roll,done,viewer)
 		if done then
 			if model.Parent then model.Parent=nil end
@@ -184,9 +204,26 @@ return function(parent)
 		local turn=R(roll,0,0)
 		tip:PivotTo(F(start,B.axis,0)*turn)
 		deform(start,point,offsets)
+		local wood=0
+		for i=1,6 do wood+=offsets[i]/6 end
+		local cone=wood+math.min(5.6,(B.total-wood)*.21)
+		local join=cone+math.min((flat-B.core)/.35,(B.total-cone)*.94)
+		local changed=not lastWood or math.abs(wood-lastWood)>.01 or lastStart~=start
+		if changed then
+			lastWood=wood
+			local step=(join-cone)/#sleeves
+			for i,p in ipairs(sleeves) do
+				local radius=B.core+(flat-B.core)*(i-.62)/#sleeves
+				p.CanCollide=step>.025
+				if p.CanCollide then
+					p.Size=V(step+.01,2*radius,2*radius)
+					p.CFrame=F(cone+step*(i-.5),B.axis,0)
+				end
+			end
+		end
 		local base=math.min(B.total,start+cap)
 		local nearest=math.floor(math.max(viewer-26,base-2)/54)
-		if lastRoll~=roll or lastStart~=start or stampX~=nearest then
+		if lastRoll~=roll or changed or stampX~=nearest then
 			for i,p in ipairs(blocks) do
 				local x1=i*length
 				local x0=math.max(x1-length,base)
@@ -195,9 +232,10 @@ return function(parent)
 				local width=x1-x0
 				p.Size=V(width,barrelSize.Y,barrelSize.Z)
 				p.CFrame=F((x1+x0)*.5,B.axis,0)*turn
+				p.Reflectance=.028
 			end
 			for i,s in ipairs(stamps) do
-				local x=nearest*54+42+math.floor((i-1)/2)*54
+				local x=nearest*54+40+math.floor((i-1)/2)*54
 				if x+10>B.total or x<start+37 then s.Parent=nil continue end
 				s.Parent=model
 				local a=if i%2==1 then -pi/6 else -5*pi/6
@@ -207,7 +245,7 @@ return function(parent)
 			end
 			for i,p in ipairs(boxes) do
 				local right=1200*i+(if i==3 then 15 else 0)
-				local left=math.max(1200*(i-1),start+18)
+				local left=math.max(1200*(i-1),join)
 				p.CanCollide=right>left
 				if right>left then
 					p.Size=V(right-left,thickness,15.2)

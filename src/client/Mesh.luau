@@ -6,6 +6,7 @@ function Mesh.build(raw,name,dynamic)
 	local em=assert(AS:CreateEditableMesh(),"Mesh memory budget exhausted")
 	local colors,ids,faces={},{},{}
 	local groups=raw.smoothingGroups and {}
+	local uv={}
 	local min,max=V(1e6,1e6,1e6),-V(1e6,1e6,1e6)
 	for i,n in ipairs(raw.c) do
 		colors[i]=em:AddColor(Color3.fromRGB(math.floor(n/65536)%256,math.floor(n/256)%256,n%256),1)
@@ -18,11 +19,15 @@ function Mesh.build(raw,name,dynamic)
 	for i=1,#raw.v,3 do
 		ids[#ids+1]=em:AddVertex(V(raw.v[i],raw.v[i+1],raw.v[i+2])-center)
 	end
+	if raw.uv then
+		for i,coord in pairs(raw.uv) do uv[i]=em:AddUV(coord) end
+	end
 	for i=1,#raw.f,4 do
 		local a,b,c,k=raw.f[i],raw.f[i+1],raw.f[i+2],raw.f[i+3]
 		local face=em:AddTriangle(ids[a],ids[b],ids[c])
 		faces[#faces+1]=face
 		local color=colors[k]
+		if raw.uv then em:SetFaceUVs(face,{uv[a],uv[b],uv[c]}) end
 		em:SetFaceColors(face,{color,color,color})
 		if groups then
 			local group=raw.smoothingGroups[#faces]

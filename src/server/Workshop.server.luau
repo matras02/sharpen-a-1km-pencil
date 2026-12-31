@@ -25,19 +25,18 @@ local function spawnAt(p,char)
 	local root=char:WaitForChild("HumanoidRootPart",8)
 	local h=char:WaitForChild("Humanoid",8)
 	if not (root and h and char==p.Character and sessions[p]) then return end
-	h.WalkSpeed=23
+	h.WalkSpeed=14
 	h.UseJumpPower=true
 	h.JumpPower=48
 	local pos=Vector3.new(B.position(state)-2.5,4,14)
 	char:PivotTo(CFrame.lookAt(pos,pos+Vector3.new(.78,0,-1)))
 	root.AssemblyLinearVelocity=Vector3.zero
 	root.AssemblyAngularVelocity=Vector3.zero
-	sessions[p].back=os.clock()
 	sync(p)
 	core.Reply:FireClient(p,"spawn")
 end
 local function join(p)
-	sessions[p]={coins=0,level=0,tokens=18,refill=os.clock(),last=-10,back=-10}
+	sessions[p]={coins=0,level=0,tokens=18,refill=os.clock(),last=-10}
 	p.CharacterAdded:Connect(function(c) spawnAt(p,c) end)
 	if p.Character then task.spawn(spawnAt,p,p.Character) end
 end
@@ -69,10 +68,6 @@ core.Action.OnServerEvent:Connect(function(p,verb,face,swipe)
 	local root=char and char:FindFirstChild("HumanoidRootPart")
 	local h=char and char:FindFirstChildOfClass("Humanoid")
 	if not root or not h or h.Health<=0 then return end
-	if verb=="back" then
-		if now-r.back>.8 then spawnAt(p,char) end
-		return
-	end
 	if verb=="upgrade" then
 		local cost=B.costs[r.level+1]
 		if cost and r.coins>=cost then
@@ -83,7 +78,7 @@ core.Action.OnServerEvent:Connect(function(p,verb,face,swipe)
 		return
 	end
 	if verb~="cut" or type(face)~="number" or face%1~=0 or face<1 or face>6 then return end
-	local dist=(root.Position-Vector3.new(B.position(state)+7,4,0)).Magnitude
+	local dist=(root.Position-Vector3.new(B.position(state)+4,4,0)).Magnitude
 	if not (dist<=B.reach) then core.Reply:FireClient(p,"far") return end
 	local delay=B.delay[r.level+1]
 	if now-r.last<delay-.035 then return end

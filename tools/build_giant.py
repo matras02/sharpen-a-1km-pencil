@@ -1,5 +1,7 @@
 """Rebuild the giant pencil simulator. No previous place or assets needed."""
 import argparse
+import base64
+import subprocess
 import math
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -7,9 +9,9 @@ from xml.etree import ElementTree as ET
 
 PROJECT = Path(__file__).resolve().parents[1]
 SOURCES = {
-    "ReplicatedStorage/Pencil": ("shared", ["Desk", "Craft", "Balance"]),
+    "ReplicatedStorage/Pencil": ("shared", ["Desk", "Craft", "Balance", "Fittings"]),
     "StarterPlayer/StarterPlayerScripts/PencilClient": (
-        "client", ["Plane", "Mesh", "Pencil", "Hud", "Shavings", "Play.client"]
+        "client", ["Plane", "Mesh", "Pencil", "Hud", "Shavings", "Materials", "Play.client"]
     ),
     "ServerScriptService/Game": ("server", ["Workshop.server"]),
 }
@@ -70,7 +72,11 @@ def build():
     ])
     frame(cam, "Focus", focus, [(1, 0, 0), (0, 1, 0), (0, 0, 1)])
     prop(cam, "float", "FieldOfView", 53)
-    item("Lighting")
+    light = item("Lighting")
+    prop(light, "token", "Technology", 4)
+    prop(light, "token", "LightingStyle", 0)
+    prop(light, "bool", "PrioritizeLightingQuality", "true")
+    prop(light, "bool", "GlobalShadows", "true")
     prop(item("StarterGui"), "token", "ScreenOrientation", 2)  # LandscapeSensor
     for folder in SOURCES:
         path = ""
@@ -80,9 +86,22 @@ def build():
                 item(path, "Folder" if path == folder else name)
     for path, kind, source in sources():
         prop(item(path, kind), "ProtectedString", "Source", source)
+    # Package local originals in bounded chunks for EditableImage. No asset
+    # uploads, network downloads or third-party texture dependencies at runtime.
+    for name, dimensions in [("Harbour", "1024:512"), ("Oak", "768:768")]:
+        original = PROJECT / "art" / "sunroom" / (name + ".png")
+        pixels = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-i", str(original), "-vf", "scale=" + dimensions + ":flags=lanczos",
+            "-pix_fmt", "rgba", "-f", "rawvideo", "-frames:v", "1", "pipe:1"
+        ])
+        folder = "ReplicatedStorage/Pencil/" + name
+        item(folder, "Folder")
+        for index, offset in enumerate(range(0, len(pixels), 120000)):
+            data = base64.b64encode(pixels[offset:offset+120000]).decode("ascii")
+            prop(item(folder + "/" + str(index), "StringValue"), "string", "Value", data)
     for remote in ["Action", "Reply"]:
         item("ReplicatedStorage/Pencil/" + remote, "RemoteEvent")
-    prop(nodes["StarterPlayer"], "float", "CameraMinZoomDistance", 8)
+    prop(nodes["StarterPlayer"], "float", "CameraMinZoomDistance", 0.5)
     prop(nodes["StarterPlayer"], "float", "CameraMaxZoomDistance", 52)
     ET.indent(root, space="\t")
     data = ET.tostring(root, encoding="utf-8") + b"\n"

@@ -1,213 +1,201 @@
--- The HUD never awards currency or changes the shared pencil.
+-- Read-only view of the shared stock and personal tool. Movement and cutting
+-- remain bound by the game controller, including all native walking controls.
 local Input = game:GetService("UserInputService")
-local Tween = game:GetService("TweenService")
 local Gui = game:GetService("GuiService")
 local Players = game:GetService("Players")
-local px, at = UDim2.fromOffset, UDim2.fromScale
-local face = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.ExtraBold)
-local C = {}
-for k,v in pairs({
-	ink="142338", border="0D1929", panel="223954", line="416080", white="FFFEF6",
-	soft="C8DCEC", gold="FFCF44", light="FFF4B1", copper="D68116", amber="FFAC29",
-	coral="F65C48", darkRed="B93230", wood="FFC27A", steel="AEBFD8", lead="4B5978",
-	blue="2788E8", ocean="144EA8", green="32D28A", pine="168A6B", mint="83FFD2",
-}) do C[k]=Color3.fromHex(v) end
+local px = UDim2.fromOffset
+local ivory = Color3.fromHex("F8F5EA")
+local pale = Color3.fromHex("E1DED5")
+local amber = Color3.fromHex("F3C280")
+local ink = Color3.fromHex("0E1112")
+local regular = Font.new("rbxasset://fonts/families/Montserrat.json",Enum.FontWeight.Medium)
+local strong = Font.new("rbxasset://fonts/families/Montserrat.json",Enum.FontWeight.SemiBold)
+local left,center,right = Enum.TextXAlignment.Left,Enum.TextXAlignment.Center,Enum.TextXAlignment.Right
 
-local function new(kind,parent,props)
-	local instance=Instance.new(kind)
-	for k,v in pairs(props) do instance[k]=v end
-	instance.Parent=parent
-	return instance
+local function digits(value)
+	local n = tostring(math.floor(value))
+	local changed
+	repeat n,changed = n:gsub("^(%d+)(%d%d%d)","%1 %2") until changed==0
+	return n
 end
 
-local function rect(parent,name,x,y,w,h,color,r,button)
-	local node=Instance.new(if button then "TextButton" else "Frame")
-	node.Name=name
-	node.Size=px(w,h)
-	node.Position=px(x,y)
-	node.BackgroundColor3=color or C.ink
-	node.BackgroundTransparency=if color then 0 else 1
-	node.BorderSizePixel=0
-	if button then node.Text="" node.AutoButtonColor=false end
-	if r then new("UICorner",node,{CornerRadius=UDim.new(0,r)}) end
-	node.Parent=parent
-	return node
+local function frame(parent,name,x,y,w,h,button)
+	local box = Instance.new(if button then "TextButton" else "Frame")
+	box.Name = name
+	box.Size = px(w,h)
+	box.Position = px(x,y)
+	box.BorderSizePixel = 0
+	box.BackgroundColor3 = ink
+	box.BackgroundTransparency = 1
+	if button then box.Text="" box.AutoButtonColor=false end
+	box.Parent = parent
+	return box
 end
 
-local function rim(node,thickness,color,mode)
-	return new("UIStroke",node,{
-		Color=color or C.border,Thickness=thickness,
-		ApplyStrokeMode=mode or Enum.ApplyStrokeMode.Border,
-	})
-end
-
-local function label(parent,text,x,y,w,h,fontSize,color,outline)
-	local t=new("TextLabel",parent,{
-		Name="Caption",Text=text,TextColor3=color or C.white,FontFace=face,
-		TextScaled=true,AutoLocalize=false,BackgroundTransparency=1,Position=px(x,y),Size=px(w,h),
-	})
-	new("UITextSizeConstraint",t,{MaxTextSize=fontSize,MinTextSize=8})
-	if outline then rim(t,outline,C.ink,Enum.ApplyStrokeMode.Contextual) end
+local function caption(parent,text,x,y,w,h,size,align,color,bold)
+	local t = Instance.new("TextLabel")
+	t.Name = "Caption"
+	t.BackgroundTransparency = 1
+	t.Position = px(x,y)
+	t.Size = px(w,h)
+	t.AutoLocalize = false
+	t.Text = text
+	t.TextScaled = true
+	t.TextColor3 = color or ivory
+	t.TextXAlignment = align or center
+	t.TextStrokeColor3 = ink
+	t.TextStrokeTransparency = .68
+	t.FontFace = if bold then strong else regular
+	local sizeLimit = Instance.new("UITextSizeConstraint")
+	sizeLimit.MinTextSize = 8
+	sizeLimit.MaxTextSize = size
+	sizeLimit.Parent = t
+	t.Parent = parent
 	return t
 end
 
--- Original pictograms built from simple shapes, with no external image IDs.
-local function pictogram(parent,name,x,y,scale,layers)
-	local holder=rect(parent,name,x,y,32,32)
-	new("UIScale",holder,{Scale=scale})
-	for _,p in ipairs(layers) do
-		local item=rect(holder,"Detail",p[1],p[2],p[3],p[4],p[5],p[6])
-		item.Rotation=p[7] or 0
-	end
+local function rule(parent,x,y,w,h,color,alpha)
+	local line = frame(parent,"Rule",x,y,w,h)
+	line.BackgroundColor3 = color
+	line.BackgroundTransparency = alpha or 0
+	return line
+end
+
+-- Fade the edge of the scene behind the lettering instead of covering it
+-- with separate badges. The centre of the frame stays entirely clear.
+local function shade(gui,top)
+	local holder = frame(gui,if top then "Header" else "Footer",0,0,0,0)
+	holder.AnchorPoint = Vector2.new(0,if top then 0 else 1)
+	holder.Position = UDim2.fromScale(0,if top then 0 else 1)
+	holder.BackgroundTransparency = 0
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = if top then 90 else -90
+	gradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0,.27),
+		NumberSequenceKeypoint.new(.44,.55),
+		NumberSequenceKeypoint.new(1,1),
+	})
+	gradient.Parent = holder
 	return holder
 end
 
-local function coin(parent,x,y,scale)
-	return pictogram(parent,"Coin",x,y,scale,{
-		{0,2,32,31,C.copper,16},{0,0,32,30,C.gold,16},
-		{4,3,24,24,C.copper,12},{5,5,22,22,C.amber,11},
-		{13,8,6,14,C.light,3},{6,2,9,3,C.white,2,-23},
-	})
-end
-
-local function drawPlane(parent)
-	pictogram(parent,"Plane",15,15,1.34,{
-		{3,5,7,18,C.ink,2,-9},{1,3,10,7,C.coral,3,-9},
-		{14,4,5,19,C.steel,1,24},{22,11,7,10,C.ink,2},
-		{20,9,11,7,C.coral,3},{0,17,32,11,C.ink,3},
-		{1,17,30,7,C.coral,2},{2,25,28,2,C.white,1},{5,19,4,4,C.light,2},
-	})
-end
-
-local function drawPencil(parent)
-	local pencil=pictogram(parent,"Pencil",18,11,1.03,{
-		{0,11,10,10,C.wood,1,45},{-2,14,4,4,C.ink,1,45},
-		{5,9,22,14,C.amber,1},{5,10,22,5,C.gold,1},{5,10,22,2,C.light,1},
-		{27,9,9,14,C.coral,3},{24,9,5,14,C.steel,1},{25,9,1,14,C.white,1},
-	})
-	pencil.Rotation=-38
-end
-
-local function bar(parent,x,y,w,h,tint)
-	local track=rect(parent,"Track",x,y,w,h,C.border,h/2)
-	local fill=rect(track,"Progress",0,0,w,h,tint,h/2)
-	local shine=rect(fill,"Glint",0,2,0,3,C.white,2)
-	shine.Size=UDim2.new(1,-6,0,3)
-	shine.Position=px(3,2)
-	shine.BackgroundTransparency=.63
-	return function(progress,color)
-		local width=math.clamp(progress,0,1)*w
-		fill.Visible=width>0
-		shine.Visible=width>10
-		fill.Size=px(width,h)
-		fill.BackgroundColor3=color or tint
+local function bar(parent,x,y,w,h)
+	rule(parent,x,y,w,h,ivory,.72)
+	local fill = rule(parent,x,y,0,h,amber)
+	fill.Name = "Progress"
+	return function(ratio,color)
+		fill.Visible = ratio>0
+		fill.Size = px(math.clamp(ratio,0,1)*w,h)
+		fill.BackgroundColor3 = color or amber
 	end
-end
-
-local function action(parent,name,w,h,color,base)
-	local button=rect(parent,name,0,0,w,h,base,18,true)
-	rim(button,3)
-	local front=rect(button,"Face",0,0,w,h-6,color,18)
-	local edge=rect(front,"Glint",14,3,w-28,3,C.white,2)
-	edge.BackgroundTransparency=.58
-	local function pressed(held)
-		front.Position=px(0,if held then 4 else 0)
-	end
-	return button,front,pressed
-end
-
-local function digits(n)
-	local str=tostring(math.floor(n))
-	local count
-	repeat str,count=str:gsub("^(%d+)(%d%d%d)","%1 %2") until count==0
-	return str
 end
 
 return function(command)
-	local gui=new("ScreenGui",Players.LocalPlayer:WaitForChild("PlayerGui"),{
-		Name="GiantHUD",ResetOnSpawn=false,ScreenInsets=Enum.ScreenInsets.DeviceSafeInsets,
-		ZIndexBehavior=Enum.ZIndexBehavior.Sibling,DisplayOrder=5,
-	})
-	local hud={}
-	local nodes={}
-	local function mount(name,w,h,ax,ay,color)
-		local panel=rect(gui,name,0,0,w,h,color,18)
-		panel.AnchorPoint=Vector2.new(ax,ay)
-		if color then rim(panel,3) end
-		nodes[panel]=new("UIScale",panel,{Scale=1})
-		return panel
-	end
-	local top=mount("Kilometre",370,87,.5,0,C.panel)
-	drawPencil(top)
-	label(top,"Осталось",61,7,118,36,23,C.white,1.7)
-	local left=label(top,"1 000,0 м",181,6,175,38,31,C.gold,2)
-	local start=label(top,"0 м",7,48,75,29,18,C.soft)
-	local finish=label(top,"50 м",288,48,75,29,18,C.white)
-	local progress=bar(top,84,54,202,18,C.gold)
-	for i=1,4 do
-		local tick=rect(top,"Notch",83+202*i/5,54,2,18,C.panel)
-		tick.BackgroundTransparency=.48
+	local hud = {}
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "GiantHUD"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.DisplayOrder = 5
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local header,footer = shade(gui,true),shade(gui,false)
+	local scaled = {}
+	local function mount(name,w,h,ax,ay)
+		local group = frame(gui,name,0,0,w,h)
+		group.AnchorPoint = Vector2.new(ax,ay)
+		local scale = Instance.new("UIScale")
+		scale.Parent = group
+		table.insert(scaled,scale)
+		return group
 	end
 
-	local purse=mount("Wallet",185,48,1,0,C.panel)
-	coin(purse,10,7,1)
-	local balance=label(purse,"0",43,4,132,39,26,C.gold,1.8)
-	local store=mount("Upgrade",222,81,1,0)
-	local buy,shopFace=action(store,"Buy",222,81,C.line,C.ink)
-	local level=label(shopFace,"Рубанок  ·  ур. 0",6,4,210,29,20,C.white,1.5)
-	local verb=label(shopFace,"Улучшить",7,33,114,36,20,C.white,1.6)
-	local priceIcon=coin(shopFace,124,39,.73)
-	local cost=label(shopFace,"0",150,32,65,37,22,C.light,1.4)
+	local meter = mount("Kilometre",296,55,.5,0)
+	caption(meter,"ОСТАЛОСЬ",24,0,104,30,15,right,pale,true)
+	local remaining = caption(meter,"1 000,0 м",142,0,139,30,24,left,ivory,true)
+	local first = caption(meter,"0 м",0,32,55,20,14,left,pale)
+	local last = caption(meter,"50 м",236,32,60,20,14,right,pale)
+	local progress = bar(meter,58,40,175,3)
+	for j=1,4 do rule(meter,58+35*j,39,1,5,ivory,.38) end
 
-	local hint=mount("Hint",349,50,.5,1,C.panel)
-	label(hint,"Зажми ЛКМ и води по карандашу",8,5,333,39,21,C.white,1.6)
-	local layer=mount("CurrentCut",308,57,.5,1,C.panel)
-	local material=label(layer,"Дерево",9,7,123,42,21,C.wood,1.5)
-	local depth=bar(layer,138,20,155,17,C.amber)
-	local right=mount("Control",205,78,1,1)
-	local cut,cutFace,pressed=action(right,"Sharpen",205,78,C.amber,C.copper)
-	drawPlane(cutFace)
-	local cutText=label(cutFace,"Точить",60,9,136,54,30,C.white,2.4)
-	local back,backFace=action(right,"Return",205,78,C.blue,C.ocean)
-	label(backFace,"К острию",8,8,189,55,28,C.white,2)
+	local purse = mount("Wallet",210,26,1,0)
+	local balance = caption(purse,"0",95,0,115,26,22,right,ivory,true)
+	caption(purse,"МОНЕТЫ",0,0,80,26,14,right,pale)
+	local shop = mount("Upgrade",186,65,1,0)
+	local buy = frame(shop,"Buy",0,0,186,65,true)
+	local buyFace = frame(buy,"Face",0,0,186,65)
+	buyFace.BackgroundTransparency = .54
+	local border = rule(buyFace,184,0,2,65,ivory,.55)
+	local level = caption(buyFace,"Рубанок    0 / 5",12,5,162,22,16,right,pale)
+	local verb = caption(buyFace,"Улучшить",10,28,104,30,18,left,ivory,true)
+	local cost = caption(buyFace,"100",112,28,62,30,18,right,ivory,true)
+	local gain = caption(purse,"",81,0,48,26,14,right,amber,true)
+	gain.Visible = false
 
-	local message=mount("Message",425,50,.5,0,C.ink)
-	local notice=label(message,"",10,4,405,41,23,C.mint,1.4)
-	local victory=mount("Victory",465,211,.5,.5,C.panel)
-	label(victory,"Карандаш сточен!",13,9,439,60,37,C.gold,2.5)
-	label(victory,"Весь километр пройден",13,70,439,39,24,C.white,1.5)
-	local reset,resetFace=action(victory,"Again",244,66,C.green,C.pine)
-	reset.Position=px(110,126)
-	label(resetFace,"Ещё раз",7,4,230,51,26,C.white,2)
-	victory.Visible=false
-	message.Visible=false
-	layer.Visible=false
-	back.Visible=false
-	hint.Visible=false
+	local touch = Input.TouchEnabled
+	local guide = mount("Hint",310,50,0,1)
+	local walk = caption(guide,"WASD    Ходьба       Shift    Бег",0,0,310,25,17,left,ivory,true)
+	local look = caption(guide,"ПКМ    Осмотр       ЛКМ    По карандашу",0,26,310,23,15,left,pale)
+	local control = mount("Control",164,66,1,1)
+	local sharpen = frame(control,"Sharpen",0,0,164,66,true)
+	local face = frame(sharpen,"Face",0,0,164,66)
+	face.BackgroundTransparency = .42
+	local action = caption(face,"Точить",0,1,164,38,21,center,ivory,true)
+	local method = caption(face,if touch then "Удерживай" else "E  /  ЛКМ",0,34,164,25,15,center,pale)
+	local indicator = rule(face,0,64,164,2,amber)
+	local layer = mount("CurrentCut",200,45,.5,1)
+	local material = caption(layer,"Дерево",0,0,200,30,17,center,ivory,true)
+	local depth = bar(layer,0,35,200,3)
+	local reach = mount("Approach",330,42,.5,1)
+	local distance = caption(reach,"Подойди к острию",0,0,330,42,19,center,ivory,true)
+	local message = mount("Message",375,34,.5,0)
+	local notice = caption(message,"",0,0,375,34,19,center,ivory,true)
+	local victory = mount("Victory",410,178,.5,.5)
+	victory.BackgroundTransparency = .21
+	rule(victory,155,0,100,2,amber)
+	caption(victory,"Карандаш сточен",15,19,380,43,31,center,ivory,true)
+	caption(victory,"Пройден весь километр",15,61,380,28,18,center,pale)
+	local again = frame(victory,"Again",112,103,186,55,true)
+	again.BackgroundTransparency = .35
+	caption(again,"Начать заново",0,0,186,55,18,center,amber,true)
+	victory.Visible = false
+	layer.Visible = false
+	message.Visible = false
+	reach.Visible = false
 
-	local touch=Input.TouchEnabled
-	local compact=false
-	local scale=1
+	local compact = false
 	local function resize()
-		local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
+		local w,h = gui.AbsoluteSize.X,gui.AbsoluteSize.Y
 		if w<1 or h<1 then return end
-		compact=w<575 or h>w
-		scale=math.min(w/485,math.clamp(math.min(w/1230,h/790),.62,1.45))
-		local gap=math.round(17*scale)
-		local titleY=if compact then 62 else gap
-		for _,s in pairs(nodes) do s.Scale=scale end
-		top.Position=UDim2.new(.5,0,0,titleY)
-		purse.Position=UDim2.new(1,-gap,0,gap)
-		store.Position=UDim2.new(1,-gap,0,if compact then titleY+104*scale else gap+60*scale)
-		message.Position=UDim2.new(.5,0,0,titleY+99*scale)
-		hint.Position=UDim2.new(.5,0,1,-gap)
-		local floatUp=if compact then math.min(136,h*.24) else 0
-		layer.Position=UDim2.new(.5,0,1,-gap-floatUp)
-		-- Leave the bottom left for the thumbstick, and room for Roblox jump.
-		local extra=if touch and not compact then math.min(98,w*.14) else 0
-		local rise=if touch and compact then 87 else 0
-		right.Position=UDim2.new(1,-gap-extra,1,-gap-rise)
-		victory.Position=at(.5,.5)
+		compact = w<580 or h>w or (touch and w<665)
+		local scale = math.min(w/440,math.clamp(math.min(w/1130,h/701),.72,1.66))
+		for _,node in ipairs(scaled) do node.Scale=scale end
+		local margin = math.round(22*scale)
+		local titleY = if compact then 55 else math.round(15*scale)
+		header.Size = UDim2.new(1,0,0,math.min(h*.4,titleY+146*scale))
+		footer.Size = UDim2.new(1,0,0,math.min(h*.35,129*scale))
+		meter.Position = UDim2.new(.5,0,0,titleY)
+		purse.Position = UDim2.new(1,-margin,0,math.round(15*scale))
+		shop.Position = UDim2.new(1,-margin,0,if compact then titleY+61*scale else 48*scale)
+		message.Position = UDim2.new(.5,0,0,titleY+(if compact then 134 else 61)*scale)
+		if touch or compact then
+			guide.AnchorPoint = Vector2.new(.5,1)
+			guide.Position = UDim2.new(.5,0,1,-margin-(if compact then 92 else 0))
+			walk.TextXAlignment = center
+			look.TextXAlignment = center
+			walk.Text = if touch then "Стик слева   ·   Ходьба" else "WASD    Ходьба       Shift    Бег"
+			look.Text = if touch then "Веди пальцем по карандашу" else "ПКМ    Осмотр       ЛКМ    По карандашу"
+		else
+			guide.AnchorPoint = Vector2.new(0,1)
+			guide.Position = UDim2.new(0,margin,1,-margin)
+			walk.TextXAlignment = left
+			look.TextXAlignment = left
+		end
+		local lift = if compact then 92 else 0
+		control.Position = UDim2.new(1,-margin-(if touch then 94 else 0),1,-margin)
+		layer.Position = UDim2.new(.5,0,1,-margin-lift)
+		reach.Position = UDim2.new(.5,0,1,-margin-(if compact then 82 else 0))
+		victory.Position = UDim2.fromScale(.5,.5)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 	resize()
@@ -215,20 +203,16 @@ return function(command)
 	local held,latest,canBuy,away
 	local function stop()
 		if not held then return end
-		held=nil
-		pressed(false)
+		held = nil
 		command("release")
 	end
-	cut.InputBegan:Connect(function(i)
+	sharpen.InputBegan:Connect(function(i)
 		if held or away or not latest or latest.done then return end
 		if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
 			held=i
-			pressed(true)
 			command("press")
 		end
 	end)
-	-- Releasing outside the button must stop the same hold, even with another
-	-- finger steering the character at the same time.
 	Input.InputEnded:Connect(function(i)
 		if i==held or (held and held.UserInputType==Enum.UserInputType.MouseButton1 and i.UserInputType==held.UserInputType) then
 			stop()
@@ -236,93 +220,69 @@ return function(command)
 	end)
 	Input.WindowFocusReleased:Connect(stop)
 	Gui.MenuOpened:Connect(stop)
-	buy.Activated:Connect(function()
-		if canBuy then command("upgrade") end
-	end)
-	back.Activated:Connect(function() if away then command("back") end end)
-	reset.Activated:Connect(function() if latest and latest.done then command("again") end end)
+	buy.Activated:Connect(function() if canBuy then command("upgrade") end end)
+	again.Activated:Connect(function() if latest and latest.done then command("again") end end)
 
-	local expires=0
+	local expires,pickupUntil,subtotal=0,0,0
 	function hud:notice(text)
 		notice.Text=text
-		notice.TextColor3=C.white
-		expires=os.clock()+1.85
+		expires=os.clock()+1.9
 		message.Visible=not (latest and latest.done)
 	end
 	function hud:milestone(meters)
-		self:notice("★  Пройдено "..digits(meters).." м!  ★")
-		notice.TextColor3=C.gold
-		local s=nodes[message]
-		s.Scale=scale*.74
-		Tween:Create(s,TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=scale}):Play()
-	end
-
-	-- Recycle a small pool of floating pickup captions on fast blades.
-	local bursts={}
-	local nextSlot=0
-	for i=1,4 do
-		local card=mount("Pickup",145,42,.5,.5)
-		local amount=label(card,"",0,0,145,42,28,C.gold,2)
-		amount.TextTransparency=1
-		local outline=amount:FindFirstChildOfClass("UIStroke")
-		outline.Transparency=1
-		bursts[i]={card=card,label=amount,stroke=outline}
+		self:notice("Пройдено "..digits(meters).." м")
 	end
 	function hud:reward(amount,graphite,boost)
 		if amount<=0 then return end
-		nextSlot=nextSlot%#bursts+1
-		local b=bursts[nextSlot]
-		local x=if nextSlot%2==0 then .61 else .67
-		b.card.Position=at(x,.65)
-		nodes[b.card].Scale=scale
-		b.label.Text="+"..digits(amount)..(if boost then " ★" else "")
-		b.label.TextColor3=if graphite or boost then C.mint else C.gold
-		b.label.TextTransparency=0
-		b.stroke.Transparency=0
-		local fly=TweenInfo.new(.62,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
-		local fade=TweenInfo.new(.34,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,.28)
-		Tween:Create(b.card,fly,{Position=at(x+.025,.48)}):Play()
-		Tween:Create(b.label,fade,{TextTransparency=1}):Play()
-		Tween:Create(b.stroke,fade,{Transparency=1}):Play()
+		local now=os.clock()
+		subtotal=(if now>pickupUntil then 0 else subtotal)+amount
+		pickupUntil=now+.8
+		gain.Text="+"..digits(subtotal)
+		gain.TextColor3=if graphite or boost then amber else pale
 	end
 
 	function hud:update(s,far,cutting)
 		latest=s
 		away=far
+		local now=os.clock()
 		local playing=not s.done
 		if not playing or far then stop() end
 		victory.Visible=not playing
-		top.Visible=playing
-		store.Visible=playing
-		right.Visible=playing
-		back.Visible=far
-		cut.Visible=not far
+		meter.Visible=playing
+		purse.Visible=playing
+		shop.Visible=playing
+		control.Visible=playing and not far
+		reach.Visible=playing and far
 		layer.Visible=playing and not far and cutting
-		hint.Visible=playing and not touch and not compact and not far and not cutting
-		if not playing or os.clock()>=expires then message.Visible=false end
+		guide.Visible=playing and (not (touch or compact) or (not cutting and not far))
+		if far then
+			local meters=math.max(1,math.ceil(s.distance or 0))
+			distance.Text=(s.direction or "").."    Подойди к острию   ·   "..digits(meters).." м"
+		end
+		if not playing or now>=expires then message.Visible=false end
 		local m=math.clamp(s.meters,0,1000)
 		local finishLine=math.min(1000,50*(1+math.floor(m/50)))
 		local tenths=if m==1000 then 0 else math.ceil((1000-m)*10-1e-6)
-		left.Text=digits(math.floor(tenths/10))..","..(tenths%10).." м"
-		start.Text=digits(finishLine-50).." м"
-		finish.Text=digits(finishLine).." м"
+		remaining.Text=digits(math.floor(tenths/10))..","..(tenths%10).." м"
+		first.Text=digits(finishLine-50).." м"
+		last.Text=digits(finishLine).." м"
 		progress((m-finishLine+50)/50)
 		balance.Text=digits(s.coins)
+		gain.Visible=playing and now<pickupUntil
 		canBuy=playing and s.cost~=nil and s.coins>=s.cost
-		level.Text="Рубанок  ·  ур. "..s.level
-		buy.BackgroundColor3=if canBuy then C.pine else C.ink
-		shopFace.BackgroundColor3=if canBuy then C.green else C.line
-		priceIcon.Visible=s.cost~=nil
-		cost.Visible=s.cost~=nil
-		cost.Text=if s.cost then digits(s.cost) else ""
-		verb.Size=px(if s.cost then 114 else 208,36)
+		level.Text="Рубанок     "..s.level.." / 5"
+		border.BackgroundColor3=if canBuy then amber else ivory
+		border.BackgroundTransparency=if canBuy then 0 else .7
 		verb.Text=if s.cost then "Улучшить" else "Максимум"
+		cost.Text=if s.cost then digits(s.cost) else ""
+		verb.TextColor3=if canBuy then amber else ivory
+		cost.TextColor3=verb.TextColor3
 		material.Text=if s.graphite then "Грифель" else "Дерево"
-		material.TextColor3=if s.graphite then C.soft else C.wood
-		depth(s.layer,if s.graphite then C.steel else C.amber)
-		cutFace.BackgroundColor3=if cutting then C.coral else C.amber
-		cut.BackgroundColor3=if cutting then C.darkRed else C.copper
-		cutText.Text=if cutting then "Точим!" else "Точить"
+		depth(s.layer,if s.graphite then pale else amber)
+		indicator.BackgroundTransparency=if cutting then 0 else .46
+		face.BackgroundTransparency=if cutting then .18 else .42
+		action.Text=if cutting then "Заточка" else "Точить"
+		method.Text=if touch then (if cutting then "Отпусти для паузы" else "Удерживай") else "E  /  ЛКМ"
 	end
 	return hud
 end

@@ -7,8 +7,8 @@ local radius=.77
 local ink,navy,blue,steel,bright,ivory=1,2,3,4,5,6
 local wine,oxide,red,coral,bronze,brass,gold=7,8,9,10,11,12,13
 local palette={
-	0x111C31,0x243650,0x476483,0x7F99AD,0xC8D9DD,0xFFF3D1,
-	0x802134,0xBC2E34,0xEF443C,0xFF7950,0xA95420,0xFFAF24,0xFFE576,
+	0x151618,0x292D2F,0x484F4F,0x818786,0xBEC2BE,0xF5E3BC,
+	0x51231B,0x7D2D1E,0xA94529,0xC76039,0x794221,0xC39552,0xDEC092,
 }
 
 -- Counterclockwise convex sections in XY, swept along local +Z.
@@ -150,11 +150,11 @@ return function(parent)
 	local baseSize,basePivot=body.Size,body.PivotOffset.Position
 	local headSize,headPivot=head.Size,head.PivotOffset.Position
 	local oldLevel,offset
-	function api:step(pose,angle,level)
+	function api:step(pose,angle,level,stowed)
 		level=math.clamp(level or 0,0,5)
-		if level~=oldLevel then
-			oldLevel=level
-			local scale=1+.05*level
+		local scale=(1+.05*level)*(if stowed then .34 else .91)
+		if scale~=oldLevel then
+			oldLevel=scale
 			body.Size=baseSize*scale
 			body.PivotOffset=F(basePivot*scale)
 			head.Size=headSize*scale
@@ -165,6 +165,8 @@ return function(parent)
 		head:PivotTo(pose*offset*R(0,0,angle))
 	end
 	api:step(F(),0,0)
+	body.Material=Enum.Material.Metal
+	head.Material=Enum.Material.Metal
 	body.Parent=parent
 	head.Parent=parent
 	return api

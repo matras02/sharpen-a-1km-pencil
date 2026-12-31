@@ -1,5 +1,8 @@
 -- Build a native, saveable Studio view. The server discards it on Play.
 local core=game.ReplicatedStorage.Pencil
+-- Studio-only settings are persisted in the saved place.
+game.Lighting.LightingStyle=Enum.LightingStyle.Realistic
+game.Lighting.PrioritizeLightingQuality=true
 local C,B=require(core.Craft),require(core.Balance)
 local old=workspace:FindFirstChild("EditorPreview")
 if old then old:Destroy() end
@@ -45,22 +48,22 @@ for j=0,5 do
 		local x0=if k==1 then endX else (k-1)*1200
 		local length=1200*k-x0
 		local x=x0+length*.5
-		C.part(pencilModel,"Yellow lacquer",v(length,2*width,.12),face*at(x,0,height-.06),"FFB713")
+		C.part(pencilModel,"Yellow lacquer",v(length,2*width,.12),face*at(x,0,height-.06),"CD8126")
 		for _,s in {-1,1} do
-			C.part(pencilModel,"Stripe",v(length,.52,.06),face*at(x,s*(width-.26),height),if s==1 then "FFD445" else "E48010")
+			C.part(pencilModel,"Stripe",v(length,.52,.06),face*at(x,s*(width-.26),height),if s==1 then "D79846" else "B97122")
 		end
 	end
 end
 local mark=C.part(pencilModel,"Mark",v(19,3.8,.015),origin*rot(-math.pi/6,0,0)*at(37,0,height+.04),"FFFFFF")
 mark.Transparency=1
-C.label(mark,"★  HB   •   1 KM  ★","69310E",Enum.NormalId.Back,28)
+C.label(mark,"Nº  01      /      HB     •     1000 M","69310E",Enum.NormalId.Back,28)
 C.round(pencilModel,v(7.5,15.7,15.7),origin*at(B.total+3.75,0,0),"E0AD62",Enum.Material.Metal)
 C.round(pencilModel,v(8,14,14),origin*at(B.total+11.5,0,0),"DF5345")
 local stand=at(3,0,12.6)*rot(0,-.52,0)
 for _,i in {-1,1} do C.part(root,"Leg",v(.45,3,.43),stand*at(i*4.85,1.5,0),"A45C2F",Enum.Material.Wood) end
-C.part(root,"Edge",v(14.55,3.58,.65),stand*at(0,3.74,0),"F4AB32")
-local panel=C.part(root,"Play",v(14,3.01,.71),stand*at(0,3.74,0),"1F334A")
-C.label(panel,"F5   •   СТОЧИ 1 КМ","FFE69B",Enum.NormalId.Back,42)
+C.part(root,"Edge",v(14.55,3.58,.65),stand*at(0,3.74,0),"744F36")
+local panel=C.part(root,"Play",v(14,3.01,.71),stand*at(0,3.74,0),"202321")
+C.label(panel,"F5    /    НАЧАТЬ","E0D3B7",Enum.NormalId.Back,42)
 local cam=workspace.CurrentCamera
 cam.FieldOfView=55
 cam.CFrame=CFrame.lookAt(v(-21,14,31),v(10,6,3))
