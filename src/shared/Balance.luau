@@ -1,48 +1,64 @@
---!strict
--- All quantities are integer shaving units. A single unit occupies one bag slot.
--- Effects include level zero. Costs are indexed by the level being purchased.
-local B = {}
--- Represented workload. Geometry and the two ends of the pencil stay fixed.
-B.stageMeters = 50
-B.testMode = false
-B.testMeters = 5
-B.meters = if B.testMode then B.testMeters else B.stageMeters
-assert(B.meters > 0, "Stage length must be positive")
-B.count = math.clamp(math.ceil(B.meters / 5), 1, 10)
-B.sectionStart = 1.8
-B.sectionSize = 6
-B.studs = B.sectionSize * B.count
-B.coreRadius = 1.4
-B.collapse = 0.80
-B.cutDepth = .28 * (B.count * 5 / B.meters)
-B.brushRadius = 2.20 -- studs, in uncut surface coordinates
-B.brushUpgrade = .22
-B.paintThickness = .15
-B.startingCoins = 0
-B.startingLevels = { Blade = 0, Width = 0, Speed = 0, Bag = 0, Scoop = 0 }
-
-B.goldChance = 0.02 -- one bonus shaving instead of one ordinary unit per lucky stroke
-B.prices = { Wood = 1, Paint = 2, Graphite = 4, Gold = 90 }
-B.pickupOrder = { "Gold", "Graphite", "Paint", "Wood" }
-
-B.order = { "Blade", "Width", "Speed", "Bag", "Scoop" }
-B.upgrades = {
-	Blade = { effects = { 4, 5, 6, 7 }, costs = { 780, 2950, 6800 } },
-	Width = { effects = { 3, 4, 5, 6 }, costs = { 810, 3150, 6950 } },
-	Speed = { effects = { 265, 230, 200, 175 }, costs = { 730, 2750, 5650 } },
-	Bag = { effects = { 576, 960, 1536, 2304 }, costs = { 700, 2350, 4800 } },
-	Scoop = { effects = { 144, 288, 576, 1152 }, costs = { 650, 2000, 3950 } },
+-- The single stock is 3,600 studs long. A jacket has six faces and one lead.
+local B = {
+	length=1000, unit=3.6, step=2, axis=7.8, radius=9, core=2.22, reach=27,
+	wood=4, lead=8, milestone=50,
+	costs={100,580,1720,4110,7950},
+	power={1,1,2,2,4,4},
+	delay={.32,.245,.245,.19,.19,.145},
 }
-B.minTravel = .006 -- ray chord length (about 4 pixels at 1080p)
-B.maxTravel = 3.8
-B.maxSamples = 24
-
-function B.effect(state: { levels: { [string]: number } }, key: string): number
-	return B.upgrades[key].effects[state.levels[key] + 1]
+B.run=B.step*B.unit
+B.sections=B.length/B.step
+B.total=B.length*B.unit
+B.jacket=6*B.wood
+B.max=B.jacket+B.lead
+function B.fresh()
+	return {section=0,faces={0,0,0,0,0,0},wood=0,lead=0}
 end
 
-function B.cooldown(state: { levels: { [string]: number } }): number
-	return B.effect(state,"Speed") / 1000
+function B.measure(t)
+	local layer=(t.wood+t.lead)/B.max
+	return (t.section+layer)*B.step,layer
 end
 
+function B.position(t)
+	return (t.section+t.lead/B.lead)*B.run
+end
+
+-- When wood peels back the exposed graphite is progressively blunter.
+-- Graphite passes reduce the flat end to a small, sharp point again.
+function B.nose(point,wood)
+	return .112+1.04*math.clamp((wood-point)/B.run,0,1)
+end
+
+-- Neighbouring facets share one rim. Prefer the selected face, then peel
+-- its neighbours. A sweep can never skip a face or cut past the current lead.
+function B.cut(t,level,face,boost)
+	if t.section>=B.sections then return end
+	local power=B.power[level+1]*(if boost then 2 else 1)
+	local graphite=t.wood==B.jacket
+	local amount
+	if graphite then
+		amount=math.min(power,B.lead-t.lead)
+		t.lead+=amount
+	else
+		for _,i in ipairs({0,1,-1,2,-2,3}) do
+			local f=(face+i-1)%6+1
+			if t.faces[f]<B.wood then
+				face=f
+				break
+			end
+		end
+		amount=math.min(power,B.wood-t.faces[face])
+		t.faces[face]+=amount
+		t.wood+=amount
+	end
+	local checkpoint=false
+	if t.lead==B.lead then
+		t.section+=1
+		t.wood=0 t.lead=0
+		for j=1,6 do t.faces[j]=0 end
+		checkpoint=t.section*B.step%B.milestone==0
+	end
+	return amount*(if graphite then 3 else 1)+(if boost then 1 else 0),graphite,face,checkpoint
+end
 return B

@@ -1,199 +1,221 @@
--- Render the exact triangle topology used for server-side contact and volume.
-local Core=game:GetService("ReplicatedStorage").Pencil
-local C=require(Core.Craft)
-local G=require(Core.Surface)
+-- Radius is measured from the x axis. Every lacquer, cedar and graphite
+-- boundary uses one ring of vertex IDs. Only the leading 40 studs deform.
+local core=game.ReplicatedStorage.Pencil
+local B,C=require(core.Balance),require(core.Craft)
 local Mesh=require(script.Parent.Mesh)
-local Pencil={}
-local V,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
-local half=5.2
-local function vertex(raw,pt)
-	table.insert(raw.v,pt.X) table.insert(raw.v,pt.Y) table.insert(raw.v,pt.Z)
-	return #raw.v/3
-end
-local function face(raw,a,b,c,k)
-	table.insert(raw.f,a) table.insert(raw.f,b) table.insert(raw.f,c) table.insert(raw.f,k)
+local V,F,R=Vector3.new,CFrame.new,CFrame.Angles
+local pi=math.pi
+local sides,each=6,8
+local N=sides*each
+local pitch=pi/3
+local flat=B.radius*math.cos(pi/6)
+local length=180
+local cap=40
+local stock={
+	0xFFB91C,0xF3940A,0xFFD956,0xDE740F,0xFFF19F,
+	0xF4C385,0xFDD69C,0xFBCC8B,0xECAF65,0xF6BF77,0xFFDFAC,0xD68642,
+	0x2C2B3D,0x383748,0x1C1D2D,0x555365,0x404154,
+	0xE2B268,0xFFDE91,0x976247,0x283748,0xDF5345,0xF17A68
+}
+local lanes={}
+for j=0,N-1 do
+	local a=j*2*pi/N
+	local ratio=(j%each)/each
+	local f=math.floor(j/each)+1
+	local r=math.min(B.radius-.048,flat/math.cos((ratio-.5)*pitch))
+	local k=if j%each==0 then 2 elseif j%each==each-1 then 3 else 1
+	lanes[j]={normal=V(0,math.sin(a),math.cos(a)),face=f,r=r,k=k,
+		neighbour=if ratio<.5 then (f-2)%6+1 else f%6+1,weight=math.max(0,.5-2*math.min(ratio,1-ratio))}
 end
 
-function Pencil.new(g)
-	local model=C.model(workspace,"Sharpen • 01")
-	local raw={v={},f={},smoothingGroups={},c={
-		0x353744,0x393B48,0x2F3241,0x383B48,0x343643,
-		0xEBAB71,0xEEB175,0xF1B379,0xF1B578,0xF4B779,0xEFB177,
-		0xFFBB10,0xF6A709,0xFFD254,0xDD975A,0xFFE0A0,0x151720,0x292B36}}
-	local rn=Random.new(870)
-	local grain,original={},{}
-	for j=0,G.lanes-1 do grain[j]=rn:NextInteger(1,6) end
-	for _,n in ipairs(g.nodes) do vertex(raw,n.pos) end
-	for _,f in ipairs(g.faces) do
-		local j,x=f.j,f.x
-		local k=grain[j]+5
-		if x<=3.38 then k=1+grain[j]%5
-		elseif x==3.55 then k=15
-		elseif x==14.82 then k=16
-		elseif x>14.82 then k=12
-		end
-		raw.smoothingGroups[f.index]=0
-		original[f.index]=k
-		face(raw,f[1],f[2],f[3],k)
+local function builder()
+	local raw={c=stock,v={},f={}}
+	local function vertex(pos)
+		local v=raw.v
+		local i=#v
+		v[i+1],v[i+2],v[i+3]=pos.X,pos.Y,pos.Z
+		return i/3+1
 	end
-	local cap=vertex(raw,Vector3.zero)
-	local first=g.rows[1]
-	for j=0,G.lanes-1 do
-		face(raw,cap,first[j],first[(j+1)%G.lanes],3)
-		table.insert(raw.smoothingGroups,7)
+	local function tri(a,b,c,k)
+		local f=raw.f
+		local n=#f
+		f[n+1],f[n+2],f[n+3],f[n+4]=a,b,c,k
 	end
-	local part,em,ids,center,triangles,colors=Mesh.build(raw,"Cut surface")
-	part:PivotTo(cf(0,half,0))
-	part.Parent=model
-	-- Turned ferrule and eraser. Matching the last body ring exactly keeps
-	-- the end closed without an intersecting cap.
-	local trim={v={},f={},smoothingGroups={},c={0x55606B,0xDFE6EF,0x9CA8B5,0xEE7879,0xF6807F,0xFA8D8B}}
-	local prev={}
-	for j=0,G.lanes-1 do prev[j]=vertex(trim,g.nodes[g.rows[#g.rows][j]].pos) end
-	local function band(x,r,color,group)
-		local row={}
-		for j=0,G.lanes-1 do
-			local a=j*2*math.pi/G.lanes
-			row[j]=vertex(trim,V(x,r*math.sin(a),r*math.cos(a)))
-		end
-		for j=0,G.lanes-1 do
-			local k=(j+1)%G.lanes
-			face(trim,prev[j],row[j],row[k],color)
-			face(trim,prev[j],row[k],prev[k],color)
-			table.insert(trim.smoothingGroups,group)
-			table.insert(trim.smoothingGroups,group)
-		end
-		prev=row
-	end
-	band(78.94,5.51,1,1)
-	band(79.17,5.57,2,1)
-	for _,x in ipairs({80.53,81.29,84.931,85.69}) do
-		band(x-.31,5.57,3,2)
-		band(x-.13,5.71,2,2)
-		band(x+.13,5.71,3,2)
-		band(x+.29,5.57,1,2)
-	end
-	band(86.6,5.57,3,2)
-	band(86.86,5.61,2,2)
-	band(87.04,5.3,1,2)
-	band(94.51,5.3,4,3)
-	band(95.27,5.12,5,3)
-	band(95.79,4.74,5,3)
-	band(96,4.04,6,3)
-	local endCap=vertex(trim,V(96,0,0))
-	for j=0,G.lanes-1 do
-		face(trim,prev[j],endCap,prev[(j+1)%G.lanes],6)
-		table.insert(trim.smoothingGroups,4)
-	end
-	local tail,keepTail=Mesh.build(trim,"Tail")
-	tail:PivotTo(cf(0,half,0))
-	tail.Parent=model
-	-- A fixed stamp, beyond the limit of the manual stage.
-	local stamp=C.part(model,"Grade",V(12,1.3,.018),cf(71.3,half+1.5,5.01)*rot(-.293,0,0),"FFB914")
-	stamp.Transparency=1
-	C.label(stamp,"✦   01      /      HB     ✦","714027")
-	-- Invisible player colliders follow the two sides independently. Contact
-	-- with the blade always uses the triangles, even inside a narrow groove.
-	local function solid()
-		local p=C.part(model,"Solid cedar",V(1,1,1),cf(),"FFFFFF",nil,true)
-		p.Transparency=1
-		return p
-	end
-	local function fit(p,a,b,back,front,height)
-		p.Size=V(b-a,height,front-back)
-		p.CFrame=cf((a+b)*.5,half,(back+front)*.5)
-	end
-	local boundary=g.B.sectionStart+g.B.studs
-	fit(solid(),0,g.B.sectionStart,-.55,.55,1)
-	if boundary<15.7 then
-		for i=boundary,15.69,1 do
-			local r=(i+.5)*.4
-			fit(solid(),i,math.min(i+1,15.7),-r,r,r*1.65)
+	local function band(a,b,colors)
+		for j=0,N-1 do
+			local nx=(j+1)%N
+			local k,q
+			if type(colors)=="number" then k=colors else k,q=colors(j) end
+			tri(a[j],b[j],b[nx],k)
+			tri(a[j],b[nx],a[nx],q or k)
 		end
 	end
-	fit(solid(),math.max(15.7,boundary),96,-5.65,5.65,9.9)
-	local stops={}
-	local function refit(row)
-		local back,front,height=0,0,0
-		for j=0,G.lanes-1 do
-			local p=g.nodes[row[j]].pos
-			back=math.min(back,p.Z)
-			front=math.max(front,p.Z)
-			height=math.max(height,math.abs(p.Y))
+	local function ring(x,r)
+		local t={}
+		for j=0,N-1 do
+			t[j]=vertex(V(x,0,0)+lanes[j].normal*(r or lanes[j].r))
 		end
-		local i=row.index
-		fit(stops[i],(g.rows[i-1].x+row.x)*.5,(row.x+g.rows[i+1].x)*.5,back,front,height*1.9)
+		return t
 	end
-	for i,row in ipairs(g.rows) do
-		if row.section>0 then stops[i]=solid() refit(row) end
+	return raw,vertex,tri,band,ring
+end
+local function paint(j) return lanes[j].k end
+local function barrel()
+	local raw,_,_,band,ring=builder()
+	band(ring(0),ring(length),paint)
+	return raw
+end
+local function tail()
+	local raw,vertex,tri,band,ring=builder()
+	local last=ring(0)
+	local centre=vertex(V(0,0,0))
+	for j=0,N-1 do tri(centre,last[j],last[(j+1)%N],21) end
+	for _,s in ipairs({
+		{.58,nil,21},{.88,8.07,18},{1.15,8.15,19},{1.36,8.15,18},{1.6,7.77,20},
+		{2.1,7.77,18},{2.34,8.03,19},{2.69,8.03,18},{2.93,7.72,20},
+		{5.67,7.72,0},{5.87,8.03,19},{6.13,8.03,18},{6.32,7.68,20},
+		{6.69,7.68,18},{6.91,8.07,19},{7.26,8.07,18},{7.53,7.02,20},
+		{14.9,7.02,22},{15.48,6.53,23},
+	}) do
+		local row=ring(s[1],s[2])
+		band(last,row,if s[3]==0 then function(j) return if j%2==0 then 18 else 20 end else s[3])
+		last=row
 	end
-	-- The material belongs to the outward face. In particular a tip vertex
-	-- shared with cedar must not turn its cedar neighbour black after a cut.
-	local function exposed(id)
-		local n=g.nodes[id]
-		return not n.tip and n.r<=g.guard+.0001
+	local endPt=vertex(V(15.48,0,0))
+	for j=0,N-1 do tri(endPt,last[(j+1)%N],last[j],23) end
+	return raw
+end
+
+local function makeTip()
+	local raw,vertex,tri,band,ring=builder()
+	local endPt=vertex(V(0,0,0))
+	local rows={ring(0,.13),ring(5.6,B.core),ring(5.61,B.core),ring(10,4.4),
+		ring(21),ring(21.3),ring(cap)}
+	for j=0,N-1 do tri(endPt,rows[1][j],rows[1][(j+1)%N],15) end
+	local function lead(j)
+		return ({13,14,13,16,14,17,13,15,14,13,14,17})[math.floor(j/4)+1]
 	end
-	local function shade(f,id)
-		local n=g.nodes[id]
-		if f.x<=3.38 then return colors[original[f.index]] end
-		if exposed(f[1]) and exposed(f[2]) and exposed(f[3]) then return colors[17] end
-		if n.r==n.rest or n.tip then return colors[original[f.index]] end
-		if n.lacquer and n.r>n.rest-g.B.paintThickness+.0001 then return colors[12] end
-		return colors[grain[n.j]+5]
-	end
-	-- One reusable world-space guide, with no collision or input target. It
-	-- lingers as the player turns from the blocked centre to the marked lip.
-	local anchor=C.part(model,"Rim guide",V(.03,.03,.03),cf(),"FFFFFF")
-	anchor.Transparency=1
-	anchor.CanCollide=false anchor.CanTouch=false anchor.CanQuery=false
-	local sign=Instance.new("BillboardGui")
-	sign.Name="Widen here"
-	sign.Size=UDim2.fromOffset(23,23)
-	sign.AlwaysOnTop=false sign.LightInfluence=0 sign.Enabled=false
-	sign.Parent=anchor
-	local dot=Instance.new("Frame")
-	dot.Size=UDim2.fromScale(.8,.8) dot.Position=UDim2.fromScale(.1,.1)
-	dot.BackgroundColor3=Color3.fromRGB(255,176,47) dot.BackgroundTransparency=.55
-	dot.BorderSizePixel=0 dot.Parent=sign
-	local corner=Instance.new("UICorner") corner.CornerRadius=UDim.new(1,0) corner.Parent=dot
-	local outline=Instance.new("UIStroke")
-	outline.Color=Color3.fromRGB(255,238,140) outline.Thickness=2.5 outline.Parent=dot
-	local api={keep={em,keepTail},guideUntil=0}
-	function api:guide(focus,enabled)
-		if not enabled then self.guideUntil=0
-		elseif focus.kind=="widen" and focus.edgeId then
-			local n=g.nodes[focus.edgeId]
-			sign.AlwaysOnTop=focus.edgeHidden==true
-			outline.Color=if focus.edgeHidden then Color3.fromRGB(142,213,255) else Color3.fromRGB(255,238,140)
-			anchor.Position=n.pos+V(0,half,0)+n.dir*.065
-			self.guideUntil=os.clock()+1.35
+	band(rows[1],rows[2],lead)
+	band(rows[2],rows[3],lead)
+	local grain={6,6,8,7,10,6,6,9,10,10,6,7,8,8,9,6}
+	band(rows[3],rows[4],function(j)
+		local k=grain[j%16+1]
+		return k,if j%6==0 then 11 else k
+	end)
+	band(rows[4],rows[5],function(j)
+		local k=grain[j%16+1]
+		return if j%5==1 then 9 else k,k
+	end)
+	band(rows[5],rows[6],12)
+	band(rows[6],rows[7],paint)
+	local part,em,ids,center=Mesh.build(raw,"Cedar and graphite",true)
+	local function set(id,pt) em:SetPosition(ids[id],pt-center) end
+	local function deform(start,point,offsets)
+		local nose=point-start
+		local remain=B.total-start
+		local leadX=nose+math.min(5.6,(remain-nose)*.21)
+		local wood=0
+		for i=1,6 do wood+=offsets[i]/6 end
+		local tipRadius=B.nose(point,wood)
+		set(endPt,V(nose,0,0))
+		for j=0,N-1 do
+			local l=lanes[j]
+			local wood=offsets[l.face]*(1-l.weight)+offsets[l.neighbour]*l.weight-start
+			local from=math.max(leadX+.004,wood+math.min(5.6,(remain-wood)*.21))
+			from=math.min(remain-.04,from)
+			local ending=from+math.min((l.r-B.core)/.35,(remain-from)*.94)
+			local u=.23+.56*((j*13)%17)/17
+			local function put(i,x,r)
+				set(rows[i][j],V(x,0,0)+l.normal*r)
+			end
+			put(1,nose,tipRadius)
+			put(2,math.min(leadX,from-.004),B.core)
+			put(3,from,B.core)
+			put(4,from+(ending-from)*u,B.core+(l.r-B.core)*u)
+			put(5,ending,l.r)
+			put(6,ending+math.min(.19,(remain-ending)*.6),l.r)
+			put(7,math.min(remain,cap),l.r)
 		end
-		sign.Enabled=enabled and os.clock()<self.guideUntil
 	end
-	function api:apply(patch,sections,reset)
-		if reset then
-			-- A full snapshot omits untouched samples. Restore any old edits,
-			-- including those left over from a completed stage.
-			local all=G.snapshot(g)
-			for i=1,#all,2 do all[i+1]=g.nodes[all[i]].rest end
-			table.move(patch,1,#patch,#all+1,all)
-			patch=all
+	return part,em,deform
+end
+
+return function(parent)
+	local model=C.model(parent,"One kilometre")
+	local tip,tipMesh,deform=makeTip()
+	tip.Parent=model
+	local shaft,barrelMesh=Mesh.build(barrel(),"Hexagonal lacquer")
+	local eraser,endMesh=Mesh.build(tail(),"Brass ferrule and eraser")
+	eraser:PivotTo(F(B.total,B.axis,0))
+	eraser.Parent=model
+	local api={model=model,meshes={tipMesh,barrelMesh,endMesh}}
+	local barrelSize=shaft.Size
+	local blocks={}
+	for i=1,B.total/length do
+		local part=shaft:Clone()
+		part.Parent=model
+		blocks[i]=part
+	end
+	shaft:Destroy()
+	-- Only stamp nearby stock. Both sides are legible at the work position.
+	local stamps={}
+	for i=1,6 do
+		local s=C.part(model,"Gold stamp",V(19,3.8,.015),F(),"FFFFFF")
+		s.Transparency=1
+		local lab=C.label(s,"★  HB   •   1 KM  ★","69310E",Enum.NormalId.Back,24)
+		lab.Parent.MaxDistance=145
+		lab.Parent.Active=false
+		stamps[i]=s
+	end
+	local thickness=2*flat
+	local boxes={}
+	for i=1,3 do
+		local p=C.part(model,"Solid stock",V(10,thickness,15.2),F(),"FFD660",nil,true)
+		p.Transparency=1 p.CastShadow=false
+		boxes[i]=p
+	end
+	local lastRoll,lastStart,stampX
+	function api:shape(start,point,offsets,roll,done,viewer)
+		if done then
+			if model.Parent then model.Parent=nil end
+			return
 		end
-		for k,pct in ipairs(sections) do g.sections[k].pct=pct end
-		if #patch==0 then return end
-		G.apply(g,patch)
-		local dirty,rows={},{}
-		for i=1,#patch,2 do
-			local n=g.nodes[patch[i]]
-			em:SetPosition(ids[n.id],n.pos-center)
-			rows[n.row]=true
-			for _,f in ipairs(n.faces) do dirty[f]=true end
+		model.Parent=parent
+		local turn=R(roll,0,0)
+		tip:PivotTo(F(start,B.axis,0)*turn)
+		deform(start,point,offsets)
+		local base=math.min(B.total,start+cap)
+		local nearest=math.floor(math.max(viewer-26,base-2)/54)
+		if lastRoll~=roll or lastStart~=start or stampX~=nearest then
+			for i,p in ipairs(blocks) do
+				local x1=i*length
+				local x0=math.max(x1-length,base)
+				if x1<=x0+.0001 then p.Parent=nil continue end
+				p.Parent=model
+				local width=x1-x0
+				p.Size=V(width,barrelSize.Y,barrelSize.Z)
+				p.CFrame=F((x1+x0)*.5,B.axis,0)*turn
+			end
+			for i,s in ipairs(stamps) do
+				local x=nearest*54+42+math.floor((i-1)/2)*54
+				if x+10>B.total or x<start+37 then s.Parent=nil continue end
+				s.Parent=model
+				local a=if i%2==1 then -pi/6 else -5*pi/6
+				local drift=roll-math.round(roll/pitch)*pitch
+				s.CFrame=F(x,B.axis,0)*R(a+drift,0,0)*F(0,0,flat+.038)
+				s.SurfaceGui.Enabled=math.abs(drift)<.27
+			end
+			for i,p in ipairs(boxes) do
+				local right=1200*i+(if i==3 then 15 else 0)
+				local left=math.max(1200*(i-1),start+18)
+				p.CanCollide=right>left
+				if right>left then
+					p.Size=V(right-left,thickness,15.2)
+					p.CFrame=F((right+left)*.5,B.axis,0)
+				end
+			end
+			lastStart=start lastRoll=roll stampX=nearest
 		end
-		for f in pairs(dirty) do
-			em:SetFaceColors(triangles[f.index],{shade(f,f[1]),shade(f,f[2]),shade(f,f[3])})
-		end
-		for i in pairs(rows) do refit(g.rows[i]) end
 	end
 	return api
 end
-return Pencil

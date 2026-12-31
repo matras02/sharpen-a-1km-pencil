@@ -1,92 +1,171 @@
+-- Two local meshes. The pose origin is the lowest cutting edge of the drum.
 local Mesh=require(script.Parent.Mesh)
-local V,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
-local axis=V(0,5.2,0)
+local V,F,R=Vector3.new,CFrame.new,CFrame.Angles
+local pi=math.pi
+local up=R(-pi/2,0,0)
+local radius=.77
+local ink,navy,blue,steel,bright,ivory=1,2,3,4,5,6
+local wine,oxide,red,coral,bronze,brass,gold=7,8,9,10,11,12,13
+local palette={
+	0x111C31,0x243650,0x476483,0x7F99AD,0xC8D9DD,0xFFF3D1,
+	0x802134,0xBC2E34,0xEF443C,0xFF7950,0xA95420,0xFFAF24,0xFFE576,
+}
 
--- Clip each nearby triangle against the four sides of the sole. The highest
--- remaining vertex is the exact support height, including ridges between
--- corners. Test in local space and reuse the two small polygon buffers.
-local function support(g,pose,w,l)
-	local a,b={},{}
-	local function clip(count,dir,limit)
-		local prev=a[count]
-		local prevD=prev:Dot(dir)-limit
-		local m=0
-		for i=1,count do
-			local p=a[i]
-			local d=p:Dot(dir)-limit
-			if (d>0)~=(prevD>0) then
-				m+=1 b[m]=prev:Lerp(p,prevD/(prevD-d))
-			end
-			if d<=0 then m+=1 b[m]=p end
-			prev,prevD=p,d
-		end
-		a,b=b,a
-		return m
+-- Counterclockwise convex sections in XY, swept along local +Z.
+local function builder()
+	local data={c=palette,v={},f={}}
+	local v,f=data.v,data.f
+	local function vertex(p)
+		local n=#v
+		v[n+1],v[n+2],v[n+3]=p.X,p.Y,p.Z
+		return n/3+1
 	end
-	local x,z=Vector3.xAxis,Vector3.zAxis
-	local lift=0
-	local origin=pose.Position-axis
-	local localPose=pose:Inverse()*cf(axis)
-	local radius=math.sqrt(w*w+l*l+2.25)
-	for _,strip in ipairs(g.strips) do
-		if strip.lo>origin.X+radius or strip.hi<origin.X-radius then continue end
-		for i=strip.first,strip.last do
-			local box=g.boxes[i]
-			if (origin-origin:Max(box.lo):Min(box.hi)).Magnitude>radius then continue end
-			for _,f in ipairs(box.faces) do
-				for j=1,3 do a[j]=localPose*g.nodes[f[j]].pos end
-				if math.max(a[1].Y,a[2].Y,a[3].Y)<=lift then continue end
-				local n=clip(3,x,w)
-				if n>0 then n=clip(n,-x,w) end
-				if n>0 then n=clip(n,z,l) end
-				if n>0 then n=clip(n,-z,l) end
-				for j=1,n do lift=math.max(lift,a[j].Y) end
-			end
+	local function tri(a,b,c,k)
+		local n=#f
+		f[n+1],f[n+2],f[n+3],f[n+4]=a,b,c,k
+	end
+	local function cap(row,k,reverse)
+		for j=2,#row-1 do
+			if reverse then tri(row[1],row[j+1],row[j],k)
+			else tri(row[1],row[j],row[j+1],k) end
 		end
 	end
-	return lift
+	local function band(a,b,k)
+		for i=1,#a do
+			local j=i%#a+1
+			local tint=if type(k)=="table" then k[i] else k
+			tri(a[i],a[j],b[j],tint)
+			tri(a[i],b[j],b[i],tint)
+		end
+	end
+	local function block(cf,x,y,z,bevel,wall,front,back)
+		local a,b={},{}
+		x*=.5 y*=.5 z*=.5
+		local outline={x,y-bevel,x-bevel,y,-x+bevel,y,-x,y-bevel,
+			-x,-y+bevel,-x+bevel,-y,x-bevel,-y,x,-y+bevel}
+		for i=1,#outline,2 do
+			local u,w=outline[i],outline[i+1]
+			a[#a+1]=vertex(cf*V(u,w,-z))
+			b[#b+1]=vertex(cf*V(u,w,z))
+		end
+		cap(a,back or front,true) band(a,b,wall) cap(b,front,false)
+	end
+	local function shaft(cf,sides,sections)
+		local last
+		for i,s in ipairs(sections) do
+			local ring={}
+			for j=1,sides do
+				local a=(j-.5)*2*pi/sides
+				ring[j]=vertex(cf*V(math.cos(a)*s[2],math.sin(a)*s[2],s[1]))
+			end
+			if last then band(last,ring,s[3]) else cap(ring,s[3],true) end
+			if i==#sections then cap(ring,s[4] or s[3],false) end
+			last=ring
+		end
+	end
+	local function knife(cf)
+		local a,b={},{}
+		for j,p in ipairs({{-.13,-.49},{-.10,-.69},{0,-radius},{.08,-.74},{.11,-.49}}) do
+			a[j]=vertex(cf*V(p[1],p[2],-1.11))
+			b[j]=vertex(cf*V(p[1],p[2],1.11))
+		end
+		cap(a,steel,true) band(a,b,{steel,ivory,bright,blue,navy}) cap(b,bright,false)
+	end
+	return data,block,shaft,knife
 end
-return function()
-	local plane=Mesh.clone("Plane",workspace,cf(),.8)
-	local original,pivot=plane.Size,plane.PivotOffset.Position
-	local api={}
-	local size,old,oldLift,revision
-	function api:exit()
-		return plane:GetPivot()*V(0,.27,-.17)
+
+local function housing()
+	local data,box,shaft=builder()
+	-- Separate toe and heel leave the entire centre of the cutter exposed.
+	for _,s in ipairs({-1,1}) do
+		box(F(s*1.56,.19,0)*up,1.58,2.77,.16,.17,steel,bright,navy)
+		box(F(s*1.54,.35,0)*up,1.54,2.68,.17,.19,navy,ink)
+		box(F(s*1.50,.64,0),1.46,.57,2.41,.16,oxide,red)
+		box(F(s*1.45,.922,0)*up,1.39,2.28,.13,.14,red,coral)
 	end
-	function api:step(g,cam,hit,dragging,visible,width,walk)
-		local contact=dragging and hit.normal~=nil
-		visible=visible and (not dragging or contact)
-		plane.LocalTransparencyModifier=if visible then 0 else 1
-		if not visible then return end
-		local scale=if contact then math.min(1,hit.dist*.45) else 1
-		local ratio=V(1+(width-3)*.14,1,1)*scale
-		if size~=ratio then
-			size=ratio
-			plane.Size=original*ratio
-			plane.PivotOffset=cf(pivot*ratio)
-			old=nil
+	-- Cast arches bridge the two shoes above the central arbor.
+	box(F(0,1.56,0)*up,2.18,2.18,.19,.16,red,coral)
+	for _,s in ipairs({-1,1}) do
+		local side=F(0,0,1.2*s)*R(0,if s==1 then 0 else pi,0)
+		box(side*F(0,1,0),2.68,1.29,.21,.38,oxide,red)
+		box(side*F(0,1.49,.114),1.48,.113,.044,.052,brass,gold)
+		shaft(side*F(0,radius,0),12,{
+			{.068,.746,wine},{.143,.746,oxide},{.186,.698,coral},
+			{.188,.655,ink,navy},
+		})
+		for _,x in ipairs({-1.84,1.84}) do
+			shaft(side*F(x,.67,0),6,{{-.023,.137,ink},{.065,.137,navy},{.097,.106,steel,ivory}})
 		end
-		if contact then
-			local n=hit.normal
-			local tangent=(Vector3.xAxis-n*n.X).Unit
-			if cam.CFrame.RightVector.X<0 then tangent=-tangent end
-			-- Keep the mouth over the ray hit, without a lagging translation.
-			local shoe=CFrame.lookAt(hit.point,hit.point-tangent,n)*cf(0,0,.184*.8*scale)
-			if old~=shoe or revision~=g.revision then
-				oldLift=support(g,shoe,.36*ratio.X,.97*scale)
-				old,revision=shoe,g.revision
-			end
-			plane:PivotTo(shoe*cf(0,oldLift+.014*scale,0))
-		else
-			local t=os.clock()
-			local sway=math.min(walk/15,1)
-			local aspect=cam.ViewportSize.X/math.max(1,cam.ViewportSize.Y)
-			local left=math.min(.96,.80*aspect)
-			local z=math.max(2.17,2.1/math.max(.62,aspect))
-			plane:PivotTo(cam.CFrame*cf(left+.035*math.cos(t*8)*sway,-.998+.032*math.sin(t*9)*sway-.015*math.cos(t*2.8),-z)
-				*rot(-.09,.48,-.14))
+		for j=0,2 do
+			box(side*F((-1.585+j*.158)*s,.692,.066)*R(0,0,-s*.27),.091,.277,.118,.03,wine,ink)
 		end
 	end
+	-- Rear open handle, raised above the motor on two sloping struts.
+	box(F(-1.493,1.035,0)*up,1.4,1.36,.2,.13,wine,oxide)
+	box(F(-1.798,1.79,0)*R(0,0,.236),.474,1.63,.808,.127,red,coral)
+	box(F(-.352,2.005,0)*R(0,0,.29),.39,1.07,.72,.098,oxide,red)
+	box(F(-1.27,2.51,0),1.97,.45,.84,.17,blue,navy)
+	box(F(-1.239,2.51,0),1.337,.535,.91,.138,navy,ink)
+	for _,x in ipairs({-1.913,-.566}) do
+		box(F(x,2.51,0)*R(0,pi/2,0),.96,.572,.117,.164,brass,gold)
+	end
+	box(F(-.759,2.171,0)*R(0,0,.21),.51,.205,.57,.076,bronze,brass)
+
+	-- Brass depth dial and a second palm grip at the toe.
+	local dial=F(1.581,0,0)*up
+	shaft(dial,10,{
+		{.963,.504,oxide},{1.085,.504,bronze},{1.144,.451,gold},
+		{1.274,.451,brass},{1.289,.321,bronze},{1.624,.32,blue},
+		{1.778,.612,navy},{2.046,.612,ink},{2.169,.494,blue,navy},
+	})
+	shaft(dial,8,{{2.14,.28,bronze},{2.198,.28,brass,gold}})
+	box(dial*F(.471,0,1.192),.151,.147,.145,.041,ivory,ivory)
+	return data
+end
+
+local function rotor()
+	local data,box,shaft,knife=builder()
+	shaft(F(),12,{{-1.19,.562,ink},{1.19,.562,navy}})
+	for i=0,5 do knife(R(0,0,pi*i/3)) end
+	for _,s in ipairs({-1,1}) do
+		local side=R(0,if s==1 then 0 else pi,0)
+		shaft(side,12,{
+			{1.378,.591,ink},{1.429,.591,blue},{1.476,.534,bright,navy},
+		})
+		for j=0,2 do
+			local spoke=side*R(0,0,2*pi*j/3)
+			box(spoke*F(.313,.046,1.484)*R(0,0,.31),.368,.173,.066,.059,bronze,brass)
+		end
+		shaft(side,6,{
+			{1.476,.245,bronze},{1.55,.245,brass},{1.6,.184,gold,ivory},
+		})
+	end
+	return data
+end
+
+return function(parent)
+	local body,bodyMesh=Mesh.build(housing(),"Enamel power planer")
+	local head,headMesh=Mesh.build(rotor(),"Six knives")
+	local api={bodyMesh=bodyMesh,headMesh=headMesh}
+	local baseSize,basePivot=body.Size,body.PivotOffset.Position
+	local headSize,headPivot=head.Size,head.PivotOffset.Position
+	local oldLevel,offset
+	function api:step(pose,angle,level)
+		level=math.clamp(level or 0,0,5)
+		if level~=oldLevel then
+			oldLevel=level
+			local scale=1+.05*level
+			body.Size=baseSize*scale
+			body.PivotOffset=F(basePivot*scale)
+			head.Size=headSize*scale
+			head.PivotOffset=F(headPivot*scale)
+			offset=F(0,radius*scale,0)
+		end
+		body:PivotTo(pose)
+		head:PivotTo(pose*offset*R(0,0,angle))
+	end
+	api:step(F(),0,0)
+	body.Parent=parent
+	head.Parent=parent
 	return api
 end

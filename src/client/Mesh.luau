@@ -1,10 +1,8 @@
--- Blender vertices remain local to the place. Only one editable copy per unique asset.
+-- Local palette meshes. Keep the original vertex IDs only for the changing tip.
 local AS=game:GetService("AssetService")
 local Mesh={}
-local data=require(game:GetService("ReplicatedStorage").Pencil.MeshData)
-local cache={}
 local V=Vector3.new
-function Mesh.build(raw,name)
+function Mesh.build(raw,name,dynamic)
 	local em=assert(AS:CreateEditableMesh(),"Mesh memory budget exhausted")
 	local colors,ids,faces={},{},{}
 	local groups=raw.smoothingGroups and {}
@@ -41,7 +39,7 @@ function Mesh.build(raw,name)
 			em:SetFaceNormals(face,{normal,normal,normal})
 		end
 	end
-	if name~="Cut surface" then
+	if not dynamic then
 		local fixed=AS:CreateEditableMeshAsync(Content.fromObject(em),{FixedSize=true})
 		if fixed then em:Destroy() em=fixed end
 	end
@@ -53,19 +51,5 @@ function Mesh.build(raw,name)
 	part.Name=name
 	part.PivotOffset=CFrame.new(-center)
 	return part,em,ids,center,faces,colors
-end
-function Mesh.clone(name,parent,pose,scale)
-	if not cache[name] then
-		local part,em=Mesh.build(data[name],name)
-		cache[name]={part,em}
-	end
-	local p=cache[name][1]:Clone()
-	if scale then
-		p.Size*=scale
-		p.PivotOffset=CFrame.new(p.PivotOffset.Position*scale)
-	end
-	p:PivotTo(pose or CFrame.identity)
-	p.Parent=parent
-	return p
 end
 return Mesh
