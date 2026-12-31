@@ -11,7 +11,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 SOURCES = {
     "ReplicatedStorage/Pencil": ("shared", ["Desk", "Craft", "Balance", "Fittings"]),
     "StarterPlayer/StarterPlayerScripts/PencilClient": (
-        "client", ["Plane", "Mesh", "Pencil", "Hud", "Shavings", "Materials", "Play.client"]
+        "client", ["Plane", "Mesh", "Pencil", "Finish", "Hud", "Shavings", "Materials", "Play.client"]
     ),
     "ServerScriptService/Game": ("server", ["Workshop.server"]),
 }

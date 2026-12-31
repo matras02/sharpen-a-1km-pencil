@@ -39,7 +39,7 @@ local function bevel(face, start, finish, color, name)
 	end
 end
 local ratio=B.core/height
-local cedar={"FFDB96","F9BA68","FAC886","EEA659","FFD788","EBA764"}
+local cedar={"EFC292","D69868","D8A777","C68458","D8AA75","DEA673"}
 for j=0,5 do
 	local face=origin*rot(-math.pi/6+j*math.pi/3,0,0)
 	bevel(face,0,ratio,if j%2==0 then "2C2B3D" else "3D3C4B","Graphite")
@@ -48,17 +48,17 @@ for j=0,5 do
 		local x0=if k==1 then endX else (k-1)*1200
 		local length=1200*k-x0
 		local x=x0+length*.5
-		C.part(pencilModel,"Yellow lacquer",v(length,2*width,.12),face*at(x,0,height-.06),"CD8126")
+		C.part(pencilModel,"Green lacquer",v(length,2*width,.12),face*at(x,0,height-.06),"235443")
 		for _,s in {-1,1} do
-			C.part(pencilModel,"Stripe",v(length,.52,.06),face*at(x,s*(width-.26),height),if s==1 then "D79846" else "B97122")
+			C.part(pencilModel,"Stripe",v(length,.52,.06),face*at(x,s*(width-.26),height),if s==1 then "386855" else "1D463A")
 		end
 	end
 end
 local mark=C.part(pencilModel,"Mark",v(19,3.8,.015),origin*rot(-math.pi/6,0,0)*at(37,0,height+.04),"FFFFFF")
 mark.Transparency=1
-C.label(mark,"Nº  01      /      HB     •     1000 M","69310E",Enum.NormalId.Back,28)
+C.label(mark,"—   C E D A R    •    HB     2    —","FFDB95",Enum.NormalId.Back,28)
 C.round(pencilModel,v(7.5,15.7,15.7),origin*at(B.total+3.75,0,0),"E0AD62",Enum.Material.Metal)
-C.round(pencilModel,v(8,14,14),origin*at(B.total+11.5,0,0),"DF5345")
+C.round(pencilModel,v(8,14,14),origin*at(B.total+11.5,0,0),"A65646")
 local stand=at(3,0,12.6)*rot(0,-.52,0)
 for _,i in {-1,1} do C.part(root,"Leg",v(.45,3,.43),stand*at(i*4.85,1.5,0),"A45C2F",Enum.Material.Wood) end
 C.part(root,"Edge",v(14.55,3.58,.65),stand*at(0,3.74,0),"744F36")

@@ -17,6 +17,19 @@ local function bitmap(name,w,h)
 		buffer.copy(bytes,cursor,chunk)
 		cursor+=buffer.len(chunk) i+=1
 	end
+	-- The distant view is seen through small panes. Leave the editable
+	-- memory budget for the full-resolution geometry near the blade.
+	if name=="Harbour" then
+		local out=buffer.create(768*384*4)
+		for y=0,383 do
+			local src=math.floor(4*y/3)*w
+			for x=0,767 do
+				buffer.writeu32(out,4*(768*y+x),buffer.readu32(bytes,4*(src+math.floor(4*x/3))))
+			end
+			if y%96==95 then task.wait() end
+		end
+		bytes=out w=768 h=384
+	end
 	local image=AS:CreateEditableImage({Size=P(w,h)})
 	if image then image:WritePixelsBuffer(Vector2.zero,P(w,h),bytes) end
 	return image
@@ -41,22 +54,21 @@ local function background(parent,image,i)
 	end
 	return p
 end
--- Extract low-contrast luminance for the cedar; the veneer colour comes
--- from the individual cut facets. Reserve one corner for untextured areas.
+-- Lower contrast grain for the dark walnut grip.
 local function grainMap(source)
-	local image=AS:CreateEditableImage({Size=P(384,384)})
+	local image=AS:CreateEditableImage({Size=P(192,192)})
 	if not image then return end
 	local src=source:ReadPixelsBuffer(Vector2.zero,P(768,768))
-	local dst=buffer.create(384*384*4)
-	for y=0,383 do
-		for x=0,383 do
-			local i=(y*1536+2*x)*4
+	local dst=buffer.create(192*192*4)
+	for y=0,191 do
+		for x=0,191 do
+			local i=(y*3072+4*x)*4
 			local c=math.clamp(144+(buffer.readu8(src,i+1)+buffer.readu8(src,i+5))*.46,170,255)
 			if x<12 and y<12 then c=255 end
-			buffer.writeu32(dst,(384*y+x)*4,4278190080+math.floor(c)*65793)
+			buffer.writeu32(dst,(192*y+x)*4,4278190080+math.floor(c)*65793)
 		end
 	end
-	image:WritePixelsBuffer(Vector2.zero,P(384,384),dst)
+	image:WritePixelsBuffer(Vector2.zero,P(192,192),dst)
 	return image
 end
 local function plankMesh(parent,image)

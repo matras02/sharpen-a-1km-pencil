@@ -3,7 +3,7 @@
 local Mesh=require(script.Parent.Mesh)
 local V,F,R=Vector3.new,CFrame.new,CFrame.Angles
 local function curl()
-	local data={v={},f={},c={0xAE7540,0xDDB587,0xF4D6A9,0xA45816}}
+	local data={v={},f={},c={0xAE7540,0xDDB587,0xF4D6A9,0x255548}}
 	for i=0,15 do
 		local t=i*.53
 		local radius=.11+.34*i/15
@@ -35,7 +35,7 @@ return function(parent)
 		local p
 		if i<=32 then
 			p=proto:Clone()
-			p.Size=proto.Size*range(1.02,1.76)
+			p.Size=proto.Size*range(.7,1.21)
 		else
 			p=Instance.new("WedgePart")
 			p.Color=if i%3==0 then Color3.fromHex("41394B") else Color3.fromHex("201F2D")
@@ -48,7 +48,7 @@ return function(parent)
 	proto:Destroy()
 	local w,g=0,0
 	function api:burst(pose,black)
-		for _=1,(if black then 4 else 5) do
+		for _=1,2 do
 			local i
 			if black then g=g%16+1 i=32+g else w=w%32+1 i=w end
 			local d=pool[i]

@@ -1,5 +1,5 @@
--- One physical pencil per server. The server alone advances the end,
--- pays the contributor and decides when a facet or a lead is exhausted.
+-- One shared stock. Only the server accepts paths, removes material and
+-- awards coins. Clients replay accepted paths between full snapshots.
 local players=game:GetService("Players")
 local core=game:GetService("ReplicatedStorage"):WaitForChild("Pencil")
 local preview=workspace:FindFirstChild("EditorPreview")
@@ -7,58 +7,85 @@ if preview then preview:Destroy() end
 require(core.Desk)()
 local B=require(core.Balance)
 local state=B.fresh()
--- Roblox can apply its spawn transform after CharacterAdded. Keep the actual
--- SpawnLocation at the point too, including for players joining midway.
 local spawn=workspace.DrawingDesk:FindFirstChildOfClass("SpawnLocation")
-local function moveSpawn()
-	local pos=Vector3.new(B.position(state)-2.5,.07,14)
-	spawn.CFrame=CFrame.lookAt(pos,pos+Vector3.new(.78,0,-1))
-end
-moveSpawn()
+local origin=Vector3.new(-2.5,.07,14)
+spawn.CFrame=CFrame.lookAt(origin,origin+Vector3.new(.78,0,-1))
 local sessions={}
 
-local function sync(p)
-	local run=sessions[p]
-	core.Reply:FireClient(p,"init",state,run.coins,run.level)
+local function sync(p,r)
+	r.lastSync=os.clock()
+	core.Reply:FireClient(p,"init",state,r.coins,r.level)
 end
 local function spawnAt(p,char)
 	local root=char:WaitForChild("HumanoidRootPart",8)
 	local h=char:WaitForChild("Humanoid",8)
-	if not (root and h and char==p.Character and sessions[p]) then return end
+	local r=sessions[p]
+	if not (root and h and char==p.Character and r) then return end
 	h.WalkSpeed=14
 	h.UseJumpPower=true
 	h.JumpPower=48
-	local pos=Vector3.new(B.position(state)-2.5,4,14)
-	char:PivotTo(CFrame.lookAt(pos,pos+Vector3.new(.78,0,-1)))
+	local pos=Vector3.new(r.lastX or origin.X,4,14*r.side)
+	char:PivotTo(CFrame.lookAt(pos,pos+Vector3.new(.78,0,-r.side)))
 	root.AssemblyLinearVelocity=Vector3.zero
 	root.AssemblyAngularVelocity=Vector3.zero
-	sync(p)
 	core.Reply:FireClient(p,"spawn")
 end
 local function join(p)
-	sessions[p]={coins=0,level=0,tokens=18,refill=os.clock(),last=-10}
+	if sessions[p] then return end
+	sessions[p]={coins=0,fraction=0,level=0,side=1,tokens=12,budget=26,refill=os.clock(),lastSync=-10}
 	p.CharacterAdded:Connect(function(c) spawnAt(p,c) end)
 	if p.Character then task.spawn(spawnAt,p,p.Character) end
 end
 players.PlayerAdded:Connect(join)
 players.PlayerRemoving:Connect(function(p) sessions[p]=nil end)
 for _,p in ipairs(players:GetPlayers()) do join(p) end
-core.Action.OnServerEvent:Connect(function(p,verb,face,swipe)
+
+-- Vector2 components round to single precision, including the seam at pi.
+local angleLimit=math.pi+1e-6
+local function validate(path,pos)
+	if type(path)~="table" then return end
+	local n=#path
+	if n<2 or n>12 then return end
+	for k in pairs(path) do
+		if type(k)~="number" or k%1~=0 or k<1 or k>n then return end
+	end
+	local distance=0
+	for i=1,n do
+		local v=path[i]
+		if typeof(v)~="Vector2" or not (v.X>=0 and v.X<=B.total and math.abs(v.Y)<=angleLimit) then return end
+		local surface=B.contact(state,v)
+		if not surface or not ((pos-surface).Magnitude<=B.reach) then return nil,"far" end
+		if i>1 then
+			local step=B.travel(path[i-1],v)
+			if not (step>=0 and step<=12) then return end
+			distance+=step
+			if distance>26 then return end
+		end
+	end
+	if distance>.01 then return distance end
+end
+
+core.Action.OnServerEvent:Connect(function(p,verb,path)
 	local r=sessions[p]
 	if not r then return end
 	local now=os.clock()
-	r.tokens=math.min(18,r.tokens+(now-r.refill)*13)
+	local elapsed=now-r.refill
+	r.tokens=math.min(12,r.tokens+elapsed*20)
+	r.budget=math.min(26,r.budget+elapsed*100)
 	r.refill=now
 	if r.tokens<1 then return end
 	r.tokens-=1
-	if verb=="sync" then sync(p) return end
-	if state.section==B.sections then
+	if verb=="sync" then
+		if now-r.lastSync>=2 then sync(p,r) end
+		return
+	end
+	if state.meters>=B.length then
 		if verb=="again" then
 			state=B.fresh()
-			moveSpawn()
 			for pl,s in pairs(sessions) do
-				s.coins=0 s.level=0
-				sync(pl)
+				s.coins=0 s.level=0 s.fraction=0
+				s.lastX=nil s.side=1 s.budget=26
+				sync(pl,s)
 				if pl.Character then task.spawn(spawnAt,pl,pl.Character) end
 			end
 		end
@@ -77,25 +104,29 @@ core.Action.OnServerEvent:Connect(function(p,verb,face,swipe)
 		end
 		return
 	end
-	if verb~="cut" or type(face)~="number" or face%1~=0 or face<1 or face>6 then return end
-	local dist=(root.Position-Vector3.new(B.position(state)+4,4,0)).Magnitude
-	if not (dist<=B.reach) then core.Reply:FireClient(p,"far") return end
-	local delay=B.delay[r.level+1]
-	if now-r.last<delay-.035 then return end
-	r.last=math.max(now-.018,r.last+delay)
-	-- A long stroke between two accepted cuts peels another shaving. This
-	-- bonus is bounded by the same server cooldown, reach and stock limits.
-	if type(swipe)~="number" or not (swipe>=0 and swipe<=1) then swipe=nil end
-	local boost=swipe and r.swipe and now-r.swipeTime<.6 and math.abs(swipe-r.swipe)>.26
-	r.swipe=swipe r.swipeTime=now
-	local award,black,f,milestone=B.cut(state,r.level,face,boost)
-	if black then moveSpawn() end
+	if verb~="stroke" or r.budget<=0 then return end
+	local distance,reason=validate(path,root.Position)
+	if not distance then
+		if reason=="far" then core.Reply:FireClient(p,"far") end
+		return
+	end
+	-- Apply the available depth along the entire swipe, including its end.
+	local scale=math.min(1,r.budget/distance)
+	r.budget=math.max(0,r.budget-distance)
+	local previous=math.floor(state.meters/B.milestone)
+	local gain,wood,graphite,first=B.stroke(state,path,r.level,scale)
+	if not first then return end
+	r.lastX=path[#path].X
+	r.side=if root.Position.Z<0 then -1 else 1
+	local earned=r.fraction+42*gain+.35*(wood+2*graphite)
+	local award=math.floor(earned)
+	r.fraction=earned-award
 	r.coins+=award
-	if milestone then
+	for mark=previous+1,math.floor(state.meters/B.milestone) do
 		for pl,s in pairs(sessions) do
 			s.coins+=60
-			core.Reply:FireClient(pl,"prize",s.coins,state.section*B.step)
+			core.Reply:FireClient(pl,"prize",s.coins,mark*B.milestone)
 		end
 	end
-	core.Reply:FireAllClients("cut",state,p.UserId,award,black,f,r.coins,boost)
+	core.Reply:FireAllClients("stroke",p.UserId,path,r.level,scale,r.coins,award,state.meters)
 end)

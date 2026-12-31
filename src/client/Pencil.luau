@@ -1,259 +1,426 @@
--- Radius is measured from the x axis. Every lacquer, cedar and graphite
--- boundary uses one ring of vertex IDs. Only the leading 40 studs deform.
+-- Shared cylindrical sample grid. Three full-detail tiles follow the player.
+-- Every neighbouring pair reads the very same ring at their join.
 local core=game.ReplicatedStorage.Pencil
 local B,C=require(core.Balance),require(core.Craft)
 local Mesh=require(script.Parent.Mesh)
-local V,F,R=Vector3.new,CFrame.new,CFrame.Angles
-local pi=math.pi
-local sides,each=6,8
-local N=sides*each
-local pitch=pi/3
-local flat=B.radius*math.cos(pi/6)
-local length=180
-local cap=40
-local stock={
-	0xCD8126,0xB97122,0xD79846,0x84400F,0xE0B672,
-	0xD4A776,0xDCAF7F,0xD8AB7D,0xC79968,0xCFA16F,0xE3B889,0xB57F4E,
-	0x353639,0x383A3A,0x292827,0x4C4D50,0x3E4042,
-	0xE2B268,0xFFDE91,0x976247,0x283748,0xDF5345,0xF17A68
-}
-local lanes={}
-for j=0,N-1 do
-	local a=j*2*pi/N
-	local ratio=(j%each)/each
-	local f=math.floor(j/each)+1
-	local r=math.min(B.radius-.048,flat/math.cos((ratio-.5)*pitch))
-	local k=if j%each==0 then 2 elseif j%each==each-1 then 3 else 1
-	lanes[j]={normal=V(0,math.sin(a),math.cos(a)),face=f,r=r,k=k,
-		neighbour=if ratio<.5 then (f-2)%6+1 else f%6+1,weight=math.max(0,.5-2*math.min(ratio,1-ratio))}
-end
-
-local function builder()
-	local raw={c=stock,v={},f={}}
-	local function vertex(pos)
-		local v=raw.v
-		local i=#v
-		v[i+1],v[i+2],v[i+3]=pos.X,pos.Y,pos.Z
-		return i/3+1
-	end
-	local function tri(a,b,c,k)
-		local f=raw.f
-		local n=#f
-		f[n+1],f[n+2],f[n+3],f[n+4]=a,b,c,k
-	end
-	local function band(a,b,colors)
-		for j=0,N-1 do
-			local nx=(j+1)%N
-			local k,q
-			if type(colors)=="number" then k=colors else k,q=colors(j) end
-			tri(a[j],b[j],b[nx],k)
-			tri(a[j],b[nx],a[nx],q or k)
-		end
-	end
-	local function ring(x,r)
-		local t={}
-		for j=0,N-1 do
-			t[j]=vertex(V(x,0,0)+lanes[j].normal*(r or lanes[j].r))
-		end
-		return t
-	end
-	return raw,vertex,tri,band,ring
-end
-local function paint(j) return lanes[j].k end
-local function barrel()
-	local raw,_,_,band,ring=builder()
-	band(ring(0),ring(length),paint)
-	return raw
-end
-local function tail()
-	local raw,vertex,tri,band,ring=builder()
-	local last=ring(0)
-	local centre=vertex(V(0,0,0))
-	for j=0,N-1 do tri(centre,last[j],last[(j+1)%N],21) end
-	for _,s in ipairs({
-		{.58,nil,21},{.88,8.07,18},{1.15,8.15,19},{1.36,8.15,18},{1.6,7.77,20},
-		{2.1,7.77,18},{2.34,8.03,19},{2.69,8.03,18},{2.93,7.72,20},
-		{5.67,7.72,0},{5.87,8.03,19},{6.13,8.03,18},{6.32,7.68,20},
-		{6.69,7.68,18},{6.91,8.07,19},{7.26,8.07,18},{7.53,7.02,20},
-		{14.9,7.02,22},{15.48,6.53,23},
-	}) do
-		local row=ring(s[1],s[2])
-		band(last,row,if s[3]==0 then function(j) return if j%2==0 then 18 else 20 end else s[3])
-		last=row
-	end
-	local endPt=vertex(V(15.48,0,0))
-	for j=0,N-1 do tri(endPt,last[(j+1)%N],last[j],23) end
-	return raw
-end
-
-local function makeTip()
-	local raw,vertex,tri,band,ring=builder()
-	local endPt=vertex(V(0,0,0))
-	local rows={ring(0,.13),ring(5.6,B.core),ring(5.61,B.core),ring(10,4.4),
-		ring(21),ring(21.3),ring(cap)}
-	for j=0,N-1 do tri(endPt,rows[1][j],rows[1][(j+1)%N],15) end
-	local function lead(j)
-		return ({13,14,13,16,14,17,13,15,14,13,14,17})[math.floor(j/4)+1]
-	end
-	band(rows[1],rows[2],lead)
-	band(rows[2],rows[3],lead)
-	local grain={6,6,8,7,10,6,6,9,10,10,6,7,8,8,9,6}
-	band(rows[3],rows[4],function(j)
-		local k=grain[j%16+1]
-		return k,if j%6==0 then 11 else k
-	end)
-	band(rows[4],rows[5],function(j)
-		local k=grain[j%16+1]
-		return if j%5==1 then 9 else k,k
-	end)
-	band(rows[5],rows[6],12)
-	band(rows[6],rows[7],paint)
-	-- Place the natural fibres along the cut. The lead and lacquer sample a
-	-- reserved white patch, so changing the cedar does not tint the lead.
-	local blank=Vector2.new(.008,.008)
-	raw.uv={[endPt]=blank}
-	for i,row in ipairs(rows) do
-		for j,id in pairs(row) do
-			local u=if i==3 then .035 elseif i==4 then .035+.928*(.23+.56*((j*13)%17)/17) else .963
-			raw.uv[id]=if i<3 or i>5 then blank else Vector2.new(u,.035+.92*math.abs(j-N/2)/(N/2))
-		end
-	end
-	local part,em,ids,center=Mesh.build(raw,"Cedar and graphite",true)
-	local function set(id,pt) em:SetPosition(ids[id],pt-center) end
-	local function deform(start,point,offsets)
-		local nose=point-start
-		local remain=B.total-start
-		local leadX=nose+math.min(5.6,(remain-nose)*.21)
-		local wood=0
-		for i=1,6 do wood+=offsets[i]/6 end
-		local tipRadius=B.nose(point,wood)
-		set(endPt,V(nose,0,0))
-		for j=0,N-1 do
-			local l=lanes[j]
-			local wood=offsets[l.face]*(1-l.weight)+offsets[l.neighbour]*l.weight-start
-			local from=math.max(leadX+.004,wood+math.min(5.6,(remain-wood)*.21))
-			from=math.min(remain-.04,from)
-			local ending=from+math.min((l.r-B.core)/.35,(remain-from)*.94)
-			local u=.23+.56*((j*13)%17)/17
-			local function put(i,x,r)
-				set(rows[i][j],V(x,0,0)+l.normal*r)
+local V,F,R,P=Vector3.new,CFrame.new,CFrame.Angles,Vector2.new
+local N,L=B.sides,24
+local last=B.total/L-1
+local flat=B.radius*math.cos(math.pi/6)
+local normal={}
+for j=0,N do normal[j]=V(0,math.sin(B.pitch*j),math.cos(B.pitch*j)) end
+normal[N]=normal[0]
+local function metalTail(model)
+	local raw={v={},f={},c={0xC59851,0xF5D997,0x765633,0xBDC1B8,0x242E2A,0xA65646,0xCC7766,0x914534,0xD5B777}}
+	local rings={{0,nil,5},{.38,nil,5},{.63,8.06,2},{.81,8.07,1},{1,7.88,3},{1.19,7.83,9},
+		{1.36,8.04,2},{1.53,8.05,9},{1.76,7.8,3},{2.36,7.79,1},{2.47,7.92,2},
+		{5.29,7.92,0},{5.4,7.8,3},{6.29,7.8,9},{6.4,8.04,2},{6.59,8.04,1},
+		{6.69,7.83,3},{6.98,7.83,1},{7.12,8.1,2},{7.31,8.1,1},{7.5,7.94,3},{7.6,7.03,5}}
+	local function band(ring,count,handle)
+		local base=#raw.v/3
+		for i,s in ipairs(ring) do
+			for j=0,count-1 do
+				local a=2*math.pi*j/count
+				local r=s[2] or B.original(30,j*N/count)
+				table.insert(raw.v,s[1]) table.insert(raw.v,math.sin(a)*r) table.insert(raw.v,math.cos(a)*r)
+				if i>1 then
+					local m=(i-2)*count+base
+					local u,v=m+j+1,m+(j+1)%count+1
+					local tint=if s[3]==0 then (if j%3==0 then 3 elseif j%3==1 then 9 else 1) else s[3]
+					for _,k in {u,u+count,v+count,tint,u,v+count,v,tint} do table.insert(raw.f,k) end
+				end
 			end
-			put(1,nose,tipRadius)
-			put(2,math.min(leadX,from-.004),B.core)
-			put(3,from,B.core)
-			put(4,from+(ending-from)*u,B.core+(l.r-B.core)*u)
-			put(5,ending,l.r)
-			put(6,ending+math.min(.19,(remain-ending)*.6),l.r)
-			put(7,math.min(remain,cap),l.r)
 		end
+		if not handle then return end
+		local obj,mesh=Mesh.build(raw,"Crimped brass and rubber")
+		obj.Material=Enum.Material.Metal
+		obj:PivotTo(F(B.total,B.axis,0)) obj.Parent=model
+		return mesh
 	end
-	return part,em,deform
+	band(rings,N,false)
+	local rubber=band({{7.36,6.97,8},{7.98,6.98,8},{13.6,6.98,6},{14.04,6.95,6},{14.32,6.78,7},{14.46,6.5,6},{14.5,.005,6}},N,true)
+	return {rubber}
 end
 
-return function(parent,grain)
-	local model=C.model(parent,"One kilometre")
-	local tip,tipMesh,deform=makeTip()
-	if grain then tip.TextureContent=Content.fromObject(grain) end
-	tip.Parent=model
-	local shaft,barrelMesh=Mesh.build(barrel(),"Hexagonal lacquer")
-	local eraser,endMesh=Mesh.build(tail(),"Brass ferrule and eraser")
-	eraser:PivotTo(F(B.total,B.axis,0))
-	eraser.Parent=model
-	local api={model=model,meshes={tipMesh,barrelMesh,endMesh}}
-	local barrelSize=shaft.Size
-	local blocks={}
-	for i=1,B.total/length do
-		local part=shaft:Clone()
-		part.Parent=model
-		blocks[i]=part
+local function surface(image,editable)
+	local raw={v={},f={},smoothingGroups={},c=if image then {0xFFFFFF,0xF7F1EB,0xE2DFD9,0xC6BDA8,0xFFF9E8} else
+		{0x225C4B,0xE5B47F,0x343338,0xB0875A,0x245E4B}}
+	local stride=if editable then 1 else L
+	for x=0,L,stride do
+		for j=0,N-1 do
+			local p=normal[j]*B.original(30,j)
+			table.insert(raw.v,x) table.insert(raw.v,p.Y) table.insert(raw.v,p.Z)
+			if x>0 then
+				local m=(x/stride-1)*N+1
+				local a,b=m+j,m+(j+1)%N
+				table.insert(raw.smoothingGroups,math.floor(j/6)) table.insert(raw.smoothingGroups,math.floor(j/6))
+				for _,k in {a,a+N,b+N,1,a,b+N,b,1} do table.insert(raw.f,k) end
+			end
+		end
 	end
-	shaft:Destroy()
-	-- Only stamp nearby stock. Both sides are legible at the work position.
-	local stamps={}
-	for i=1,6 do
-		local s=C.part(model,"Gold stamp",V(21,2.4,.015),F(),"FFFFFF")
-		s.Transparency=1
-		local lab=C.label(s,"Nº  01      /      HB     •     1000 M","69310E",Enum.NormalId.Back,24)
-		lab.Parent.LightInfluence=.78
-		lab.Parent.MaxDistance=145
-		lab.Parent.Active=false
-		stamps[i]=s
+	local part,em,ids,center,faces,colors=Mesh.build(raw,"Lacquered cedar",true)
+	part.Reflectance=.018
+	if image then part.TextureContent=Content.fromObject(image) end
+	-- Distinct UV islands per material, shared positions at every boundary.
+	local uvs,kind,radii={},{},{}
+	local function uv(x,j,k)
+		local ix=(k*(L+1)+x)*(N+1)+j
+		local id=uvs[ix]
+		if not id then
+			local t=j/N
+			local v=if k==3 then .841+.138*t elseif k==2 then .441+.358*t else .021+.378*t
+			id=em:AddUV(P(x/L,v)) uvs[ix]=id
+		end
+		return id
 	end
-	local thickness=2*flat
-	local boxes={}
-	for i=1,3 do
-		local p=C.part(model,"Solid stock",V(10,thickness,15.2),F(),"FFD660",nil,true)
-		p.Transparency=1 p.CastShadow=false
-		boxes[i]=p
+	local slot={part=part,mesh=em,origin=nil}
+	local function paint(x,j,k)
+		local i=x/stride*N+j
+		if kind[i]==k then return end
+		kind[i]=k
+		local f,g=faces[2*i+1],faces[2*i+2]
+		local a,b,c,d=uv(x,j,k),uv(x+stride,j,k),uv(x+stride,j+1,k),uv(x,j+1,k)
+		em:SetFaceUVs(f,{a,b,c}) em:SetFaceUVs(g,{a,c,d})
+		local col=colors[if k==1 and j%6==0 then 5 else k]
+		em:SetFaceColors(f,{col,col,col}) em:SetFaceColors(g,{col,col,col})
 	end
-	-- Sleeves approximate the carved cone without blocking the route under
-	-- the elevated lead. Follow the average rim as successive faces recede.
-	local sleeves={}
-	for i=1,5 do
-		local p=C.part(model,"Solid taper",V(1,1,1),F(),"FFFFFF",nil,true,Enum.PartType.Cylinder)
-		p.Transparency=1 p.CastShadow=false
-		sleeves[i]=p
+	for x=0,L-stride,stride do
+		for j=0,N-1 do paint(x,j,1) end
 	end
-	local lastRoll,lastStart,stampX,lastWood
-	function api:shape(start,point,offsets,roll,done,viewer)
-		if done then
-			if model.Parent then model.Parent=nil end
+	-- Split mixed triangles exactly at the finish/wood and wood/lead
+	-- contours. Both halves meet at the same two 3D vertices, with separate
+	-- UVs. Recycle the small set of extra triangles as the cut advances.
+	local pool,split,loss,margin,tints={},{},{},{},{}
+	for i=0,14 do
+		local c=1-.036*i
+		tints[i]=em:AddColor(Color3.new(c,c,c),1)
+	end
+	local function coord(x,j,k)
+		local t=j/N
+		return P(x/L,if k==3 then .841+.138*t elseif k==2 then .441+.358*t else .021+.378*t)
+	end
+	local function reserve()
+		local item=table.remove(pool)
+		if item then return item end
+		local a,b,c=em:AddVertex(V()),em:AddVertex(V()),em:AddVertex(V())
+		local f,g=em:AddTriangle(a,b,c),em:AddTriangle(a,c,b)
+		return {a=a,b=b,c=c,f=f,g=g,uv={em:AddUV(P()),em:AddUV(P()),em:AddUV(P()),em:AddUV(P())}}
+	end
+	local function tint(k,i)
+		if not image or k~=2 then return colors[k] end
+		return tints[math.clamp(math.floor(loss[i]*2.8+.5),0,14)]
+	end
+	local function corner(i,j)
+		return {i=i,id=ids[i+1],x=math.floor(i/N),j=j}
+	end
+	local function material(i)
+		return if radii[i]<=B.core+.0001 then 3 elseif margin[i]<0 then 2 else 1
+	end
+	local function shader(ix,x,j,a,b,c,upper)
+		local k1,k2,k3=material(a),material(b),material(c)
+		local face=faces[ix]
+		if k1==k2 and k2==k3 then
+			if kind[ix]==k1 and k1~=2 then return end
+			local old=split[ix]
+			if old then
+				em:SetFaceVertices(face,{ids[a+1],ids[b+1],ids[c+1]})
+				em:SetFaceNormals(face,old.normals)
+				em:SetPosition(old.a,V()) em:SetPosition(old.b,V())
+				em:SetFaceVertices(old.f,{old.a,old.b,old.c})
+				em:SetFaceVertices(old.g,{old.a,old.c,old.b})
+				split[ix]=nil table.insert(pool,old)
+			end
+			if kind[ix]~=k1 then
+				local u=uv(x,j,k1)
+				local v=uv(x+1,j+1,k1)
+				em:SetFaceUVs(face,if upper then {u,uv(x+1,j,k1),v} else {u,v,uv(x,j+1,k1)})
+			end
+			em:SetFaceColors(face,{tint(k1,a),tint(k1,b),tint(k1,c)})
+			kind[ix]=k1
 			return
 		end
-		model.Parent=parent
-		local turn=R(roll,0,0)
-		tip:PivotTo(F(start,B.axis,0)*turn)
-		deform(start,point,offsets)
-		local wood=0
-		for i=1,6 do wood+=offsets[i]/6 end
-		local cone=wood+math.min(5.6,(B.total-wood)*.21)
-		local join=cone+math.min((flat-B.core)/.35,(B.total-cone)*.94)
-		local changed=not lastWood or math.abs(wood-lastWood)>.01 or lastStart~=start
-		if changed then
-			lastWood=wood
-			local step=(join-cone)/#sleeves
-			for i,p in ipairs(sleeves) do
-				local radius=B.core+(flat-B.core)*(i-.62)/#sleeves
-				p.CanCollide=step>.025
-				if p.CanCollide then
-					p.Size=V(step+.01,2*radius,2*radius)
-					p.CFrame=F(cone+step*(i-.5),B.axis,0)
+		local data=split[ix]
+		if not data then
+			data=reserve() data.normals=em:GetFaceNormals(face)
+			split[ix]=data
+		end
+		kind[ix]=0
+		local u,v,w=corner(a,j),corner(b,if upper then j else j+1),corner(c,j+1)
+		local na,nb,nc=table.unpack(data.normals)
+		if k1==k2 then
+			u,v,w=w,u,v k1,k2=k3,k1 na,nb,nc=nc,na,nb
+		elseif k1==k3 then
+			u,v,w=v,w,u k1,k2=k2,k3 na,nb,nc=nb,nc,na
+		end
+		local lacquer=k1==1 or k2==1
+		local function cross(o,id,k)
+			local d1=if lacquer then margin[u.i] else radii[u.i]-B.core
+			local d2=if lacquer then margin[o.i] else radii[o.i]-B.core
+			local t=math.clamp(d1/(d1-d2),.001,.999)
+			em:SetPosition(id,em:GetPosition(u.id):Lerp(em:GetPosition(o.id),t))
+			for l=0,1 do
+				local mat=if l==0 then k1 else k2
+				em:SetUV(data.uv[k+2*l],coord(u.x,u.j,mat):Lerp(coord(o.x,o.j,mat),t))
+			end
+		end
+		cross(v,data.a,1) cross(w,data.b,2)
+		local q=data.uv
+		em:SetFaceVertices(face,{u.id,data.a,data.b})
+		em:SetFaceVertices(data.f,{data.a,v.id,w.id})
+		em:SetFaceVertices(data.g,{data.a,w.id,data.b})
+		em:SetFaceNormals(face,{na,nb,nc})
+		em:SetFaceNormals(data.f,{nb,nb,nc})
+		em:SetFaceNormals(data.g,{nb,nc,nc})
+		em:SetFaceUVs(face,{uv(u.x,u.j,k1),q[1],q[2]})
+		em:SetFaceUVs(data.f,{q[3],uv(v.x,v.j,k2),uv(w.x,w.j,k2)})
+		em:SetFaceUVs(data.g,{q[3],uv(w.x,w.j,k2),q[4]})
+		local edge=if k1==2 and image then tints[2] else colors[k1]
+		local edge2=if k2==2 and image then tints[2] else colors[k2]
+		em:SetFaceColors(face,{tint(k1,u.i),edge,edge})
+		em:SetFaceColors(data.f,{edge2,tint(k2,v.i),tint(k2,w.i)})
+		em:SetFaceColors(data.g,{edge2,tint(k2,w.i),edge2})
+	end
+	if not editable then return slot end
+	table.clear(kind)
+	-- Reuse the same EditableMesh allocation for a decimated patch at
+	-- medium distance. A separate mesh for each patch exhausts the mobile
+	-- instance budget. The patch collapses to zero area when not needed.
+	local farV,farF,farKind={},{},{}
+	local function profileGrid()
+		for q=0,4 do
+			for j=0,N-1 do
+				local i=q*N+j
+				farV[i]=em:AddVertex(V())
+				if q>0 then
+					local h=q*N+(j+1)%N
+					farF[i]={em:AddTriangle(farV[i-N],farV[i],farV[h-N]),
+						em:AddTriangle(farV[i],farV[i-N],farV[h-N])}
 				end
 			end
 		end
-		local base=math.min(B.total,start+cap)
-		local nearest=math.floor(math.max(viewer-26,base-2)/54)
-		if lastRoll~=roll or changed or stampX~=nearest then
-			for i,p in ipairs(blocks) do
-				local x1=i*length
-				local x0=math.max(x1-length,base)
-				if x1<=x0+.0001 then p.Parent=nil continue end
-				p.Parent=model
-				local width=x1-x0
-				p.Size=V(width,barrelSize.Y,barrelSize.Z)
-				p.CFrame=F((x1+x0)*.5,B.axis,0)*turn
-				p.Reflectance=.028
-			end
-			for i,s in ipairs(stamps) do
-				local x=nearest*54+40+math.floor((i-1)/2)*54
-				if x+10>B.total or x<start+37 then s.Parent=nil continue end
-				s.Parent=model
-				local a=if i%2==1 then -pi/6 else -5*pi/6
-				local drift=roll-math.round(roll/pitch)*pitch
-				s.CFrame=F(x,B.axis,0)*R(a+drift,0,0)*F(0,0,flat+.038)
-				s.SurfaceGui.Enabled=math.abs(drift)<.27
-			end
-			for i,p in ipairs(boxes) do
-				local right=1200*i+(if i==3 then 15 else 0)
-				local left=math.max(1200*(i-1),join)
-				p.CanCollide=right>left
-				if right>left then
-					p.Size=V(right-left,thickness,15.2)
-					p.CFrame=F((right+left)*.5,B.axis,0)
+		for i,pair in pairs(farF) do
+			local h=i-i%N+(i+1)%N
+			em:SetFaceVertices(pair[1],{farV[i-N],farV[i],farV[h]})
+			em:SetFaceVertices(pair[2],{farV[i-N],farV[h],farV[h-N]})
+		end
+	end
+	function slot:profile(t,k)
+		if not k and not self.proxy then return end
+		self.proxy=k
+		if not farV[0] then profileGrid() end
+		if not k then
+			for _,v in pairs(farV) do em:SetPosition(v,V()) end
+			return
+		end
+		for q=0,4 do
+			local x=q*6
+			local ax=k*L+x
+			for j=0,N-1 do
+				local i=q*N+j
+				local r=B.radiusAt(t,ax,j)
+				em:SetPosition(farV[i],V(ax-self.origin,0,0)+normal[j]*r-center)
+				if q>0 then
+					local mid=B.radiusAt(t,ax-3,j)
+					local mat=if mid<=B.core+.015 then 3 elseif mid<B.original(30,j)-.018 then 2 else 1
+					if farKind[i]~=mat then
+						farKind[i]=mat
+						local f,g=table.unpack(farF[i])
+						local a,b,c,d=uv(x-6,j,mat),uv(x,j,mat),uv(x,j+1,mat),uv(x-6,j+1,mat)
+						em:SetFaceUVs(f,{a,b,c}) em:SetFaceUVs(g,{a,c,d})
+						local col=colors[mat]
+						em:SetFaceColors(f,{col,col,col}) em:SetFaceColors(g,{col,col,col})
+					end
 				end
 			end
-			lastStart=start lastRoll=roll stampX=nearest
 		end
+	end
+	function slot:update(t,origin,lo,hi)
+		local reset=self.origin~=origin
+		if reset then
+			self.origin=origin self.part:PivotTo(F(origin,B.axis,0))
+			lo,hi=0,L
+		else
+			lo=math.max(0,lo-origin) hi=math.min(L,hi-origin)
+		end
+		for x=lo,hi do
+			local ax=origin+x
+			for j=0,N-1 do
+				local i=x*N+j
+				local r=B.radiusAt(t,ax,j)
+				local full=B.original(30,j)
+				loss[i]=B.original(ax,j)-r
+				local coating=.038-loss[i]
+				local sharp=B.core+(ax-5)*.374-full
+				margin[i]=if ax<=24 and loss[i]==0 then sharp else math.min(sharp,coating)
+				if radii[i]~=r then
+					radii[i]=r
+					em:SetPosition(ids[i+1],V(x,0,0)+normal[j]*r-center)
+				end
+			end
+		end
+		for x=math.max(0,lo-1),math.min(L-1,hi) do
+			for j=0,N-1 do
+				local i,h=x*N+j,x*N+(j+1)%N
+				local ix=2*i+1
+				shader(ix,x,j,i,i+N,h+N,true)
+				shader(ix+1,x,j,i,h+N,h,false)
+			end
+		end
+	end
+	function slot:ray(ray)
+		local cf=part.CFrame
+		local localOrigin=cf:PointToObjectSpace(ray.Origin)
+		local dir=cf:VectorToObjectSpace(ray.Direction)
+		local face,pt,_,a,b,c=em:RaycastLocal(localOrigin,dir*145)
+		if not face then return end
+		local pos=cf:PointToWorldSpace(pt)
+		if pos.X<self.origin-.001 or pos.X>self.origin+L+.001 then return end
+		local p=em:GetPosition(a)
+		local n=(em:GetPosition(b)-p):Cross(em:GetPosition(c)-p)
+		if n.Magnitude<1e-6 then return end
+		return pos,n.Unit
+	end
+	return slot
+end
+
+return function(parent,image)
+	local model=C.model(parent,"One kilometre")
+	local api={model=model,tail=metalTail(model)}
+	local distant=surface(image,false)
+	api.coarse=distant
+	local blocks={}
+	for i=0,last do
+		local m=distant.part:Clone()
+		m:PivotTo(F(i*L,B.axis,0))
+		m.Parent=model blocks[i]=m
+	end
+	local detail={}
+	for i=1,3 do
+		local piece=surface(image,true)
+		piece.part.Name="Working surface "..i
+		local colliders={}
+		for j=1,L/3 do
+			local p=C.part(model,"Pencil collision",V(3,10,10),F(),"FFFFFF",nil,true,Enum.PartType.Cylinder)
+			p.Transparency=1 p.CastShadow=false
+			colliders[j]=p
+		end
+		piece.colliders=colliders
+		detail[i]=piece
+	end
+	api.detail=detail
+	local stamps={}
+	for i=1,8 do
+		local s=C.part(model,"Hot foil",V(20,1.52,.012),F(),"FFFFFF")
+		s.Transparency=1
+		local label=C.label(s,"—   C E D A R    •    HB     2    —","FFDB95",Enum.NormalId.Back,38)
+		label.Font=Enum.Font.Garamond
+		label.Parent.MaxDistance=98 label.Parent.LightInfluence=.55 label.Parent.Active=false
+		stamps[i]=s
+	end
+	local function refresh(t,piece,origin,lo,hi)
+		piece:update(t,origin,lo,hi)
+		piece.part.Parent=model
+		for j,p in ipairs(piece.colliders) do
+			local x=origin+j*3-1.5
+			local r=math.min(flat,B.original(x,3))
+			if B.progress(t,x-.5)>.02 then
+				local largest=0
+				for q=0,N-1,3 do largest=math.max(largest,B.radiusAt(t,x-.5,q)) end
+				r=math.min(r,largest)
+			end
+			p.CanCollide=r>.05
+			p.Size=V(3,math.max(.02,2*r),math.max(.02,2*r))
+			p.CFrame=F(x,B.axis,0)
+		end
+	end
+	-- The detail grid is bounded. Keep a second lower-density ring for
+	-- recently visited cuts and never restore completely severed sections.
+	local simplified=detail
+	local function distantView(t,middle)
+		local wanted={}
+		local function consider(k)
+			if k<0 or k>last or math.abs(k-middle)<2 then return end
+			local any,all=k==0,true
+			for x=k*L,(k+1)*L do
+				local q=B.progress(t,x)
+				if q>0 then any=true end
+				if q<1 then all=false end
+			end
+			blocks[k].Parent=if all then nil else model
+			if any and not all and #wanted<#simplified then table.insert(wanted,k) end
+		end
+		for i=2,math.max(middle,last-middle) do
+			consider(middle-i) consider(middle+i)
+		end
+		for i,piece in ipairs(simplified) do
+			local k=wanted[i]
+			piece:profile(t,k)
+			if k then blocks[k].Parent=nil end
+		end
+	end
+	local previous,initial
+	function api:update(t,viewer,lo,hi)
+		local middle=math.clamp(math.floor(viewer/L),1,last-1)
+		local reset=initial~=t
+		if reset then initial=t end
+		if not reset and middle==previous and not lo then return end
+		for k=middle-1,middle+1 do
+			local origin=k*L
+			local piece=detail[k%3+1]
+			if reset or piece.origin~=origin then
+				refresh(t,piece,origin,origin,origin+L)
+				blocks[k].Parent=nil
+			elseif lo and hi>=origin and lo<=origin+L then
+				refresh(t,piece,origin,lo,hi)
+			end
+		end
+		if reset or middle~=previous or (lo and (lo<(middle-1)*L or hi>(middle+2)*L)) then
+			distantView(t,middle)
+		end
+		-- A foil inscription can never hover above a carved hollow.
+		for i,s in ipairs(stamps) do
+			local x=math.floor((middle-1)*L/60)*60+34+math.floor((i-1)/2)*60
+			local show=x+11<B.total
+			if show then
+				for q=x-11,x+11 do if B.progress(t,q)>0 then show=false break end end
+			end
+			if show then
+				local a=if i%2==1 then -math.pi/6 else -5*math.pi/6
+				s.CFrame=F(x,B.axis,0)*R(a,0,0)*F(0,0,flat+.038)
+			end
+			s.Parent=if show then model else nil
+		end
+		model.Parent=if t.meters>=B.length then nil else parent
+		previous=middle
+	end
+	function api:pick(ray)
+		if not previous then return end
+		local hit,n,best=nil,nil,math.huge
+		for _,tile in ipairs(detail) do
+			local pos,up=tile:ray(ray)
+			if pos then
+				local d=(pos-ray.Origin).Magnitude
+				if d<best then best=d hit=pos n=up end
+			end
+		end
+		if not hit then return end
+		local x=math.clamp(hit.X,0,B.total)
+		local theta=math.atan2(hit.Y-B.axis,hit.Z)
+		local p=P(x,theta)
+		if B.progress(initial,math.round(x))>=1 then return end
+		local radial=V(0,math.sin(theta),math.cos(theta))
+		if n:Dot(radial)<0 then n=-n end
+		-- Blend away the discontinuity of tiny facets while retaining the
+		-- longitudinal slope of the actual cut, including inside hollows.
+		local across=V(0,math.cos(theta),-math.sin(theta))
+		local r=B.sample(initial,x,theta)
+		local left,right=math.max(0,x-.62),math.min(B.total,x+.62)
+		local slope=(B.sample(initial,right,theta)-B.sample(initial,left,theta))/(right-left)
+		local cross=(B.sample(initial,x,theta+.12)-B.sample(initial,x,theta-.12))/(.24*math.max(.9,r))
+		local smooth=(radial-V(slope,0,0)-across*cross).Unit
+		local up=smooth:Lerp(n,.14).Unit
+		local forward=(V(1,0,0)-up*up.X).Unit
+		return p,CFrame.fromMatrix(hit+up*.022,forward,up),r
 	end
 	return api
 end

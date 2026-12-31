@@ -1,7 +1,6 @@
 -- Read-only view of the shared stock and personal tool. Movement and cutting
 -- remain bound by the game controller, including all native walking controls.
 local Input = game:GetService("UserInputService")
-local Gui = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local px = UDim2.fromOffset
 local ivory = Color3.fromHex("F8F5EA")
@@ -135,19 +134,19 @@ return function(command)
 	local touch = Input.TouchEnabled
 	local guide = mount("Hint",310,50,0,1)
 	local walk = caption(guide,"WASD    Ходьба       Shift    Бег",0,0,310,25,17,left,ivory,true)
-	local look = caption(guide,"ПКМ    Осмотр       ЛКМ    По карандашу",0,26,310,23,15,left,pale)
+	local look = caption(guide,"ПКМ    Осмотр       ЛКМ    Веди по карандашу",0,26,310,23,15,left,pale)
 	local control = mount("Control",164,66,1,1)
-	local sharpen = frame(control,"Sharpen",0,0,164,66,true)
+	local sharpen = frame(control,"Sharpen",0,0,164,66)
 	local face = frame(sharpen,"Face",0,0,164,66)
 	face.BackgroundTransparency = .42
-	local action = caption(face,"Точить",0,1,164,38,21,center,ivory,true)
-	local method = caption(face,if touch then "Удерживай" else "E  /  ЛКМ",0,34,164,25,15,center,pale)
+	local action = caption(face,"По поверхности",0,1,164,38,21,center,ivory,true)
+	local method = caption(face,"ЛКМ + движение",0,34,164,25,15,center,pale)
 	local indicator = rule(face,0,64,164,2,amber)
 	local layer = mount("CurrentCut",200,45,.5,1)
 	local material = caption(layer,"Дерево",0,0,200,30,17,center,ivory,true)
 	local depth = bar(layer,0,35,200,3)
 	local reach = mount("Approach",330,42,.5,1)
-	local distance = caption(reach,"Подойди к острию",0,0,330,42,19,center,ivory,true)
+	local distance = caption(reach,"Подойди ближе",0,0,330,42,19,center,ivory,true)
 	local message = mount("Message",375,34,.5,0)
 	local notice = caption(message,"",0,0,375,34,19,center,ivory,true)
 	local victory = mount("Victory",410,178,.5,.5)
@@ -184,7 +183,7 @@ return function(command)
 			walk.TextXAlignment = center
 			look.TextXAlignment = center
 			walk.Text = if touch then "Стик слева   ·   Ходьба" else "WASD    Ходьба       Shift    Бег"
-			look.Text = if touch then "Веди пальцем по карандашу" else "ПКМ    Осмотр       ЛКМ    По карандашу"
+			look.Text = if touch then "Веди пальцем по карандашу" else "ПКМ    Осмотр       ЛКМ    Веди по карандашу"
 		else
 			guide.AnchorPoint = Vector2.new(0,1)
 			guide.Position = UDim2.new(0,margin,1,-margin)
@@ -200,26 +199,7 @@ return function(command)
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 	resize()
 
-	local held,latest,canBuy,away
-	local function stop()
-		if not held then return end
-		held = nil
-		command("release")
-	end
-	sharpen.InputBegan:Connect(function(i)
-		if held or away or not latest or latest.done then return end
-		if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
-			held=i
-			command("press")
-		end
-	end)
-	Input.InputEnded:Connect(function(i)
-		if i==held or (held and held.UserInputType==Enum.UserInputType.MouseButton1 and i.UserInputType==held.UserInputType) then
-			stop()
-		end
-	end)
-	Input.WindowFocusReleased:Connect(stop)
-	Gui.MenuOpened:Connect(stop)
+	local latest,canBuy
 	buy.Activated:Connect(function() if canBuy then command("upgrade") end end)
 	again.Activated:Connect(function() if latest and latest.done then command("again") end end)
 
@@ -243,21 +223,19 @@ return function(command)
 
 	function hud:update(s,far,cutting)
 		latest=s
-		away=far
 		local now=os.clock()
 		local playing=not s.done
-		if not playing or far then stop() end
 		victory.Visible=not playing
 		meter.Visible=playing
 		purse.Visible=playing
 		shop.Visible=playing
-		control.Visible=playing and not far
+		control.Visible=playing and not far and not touch
 		reach.Visible=playing and far
 		layer.Visible=playing and not far and cutting
 		guide.Visible=playing and (not (touch or compact) or (not cutting and not far))
 		if far then
 			local meters=math.max(1,math.ceil(s.distance or 0))
-			distance.Text=(s.direction or "").."    Подойди к острию   ·   "..digits(meters).." м"
+			distance.Text=(s.direction or "").."    Подойди ближе   ·   "..digits(meters).." м"
 		end
 		if not playing or now>=expires then message.Visible=false end
 		local m=math.clamp(s.meters,0,1000)
@@ -277,12 +255,12 @@ return function(command)
 		cost.Text=if s.cost then digits(s.cost) else ""
 		verb.TextColor3=if canBuy then amber else ivory
 		cost.TextColor3=verb.TextColor3
-		material.Text=if s.graphite then "Грифель" else "Дерево"
+		material.Text=if s.graphite then "Грифель" elseif s.paint then "Лак" else "Кедр"
 		depth(s.layer,if s.graphite then pale else amber)
 		indicator.BackgroundTransparency=if cutting then 0 else .46
 		face.BackgroundTransparency=if cutting then .18 else .42
-		action.Text=if cutting then "Заточка" else "Точить"
-		method.Text=if touch then (if cutting then "Отпусти для паузы" else "Удерживай") else "E  /  ЛКМ"
+		action.Text=if cutting then "Срез" else "По поверхности"
+		method.Text=if cutting then "Веди рубанок" else "ЛКМ + движение"
 	end
 	return hud
 end
