@@ -1,285 +1,206 @@
--- The camera, contact animation and gestures are local. Replies are the only
--- source of persistent changes to the pencil, collected shavings or balance.
-local players=game:GetService("Players")
-local input=game:GetService("UserInputService")
 local run=game:GetService("RunService")
-local core=game:GetService("ReplicatedStorage"):WaitForChild("Pencil")
-local player=players.LocalPlayer
-local gui=player:WaitForChild("PlayerGui")
-local B=require(core:WaitForChild("Balance"))
-local W=require(core:WaitForChild("Work"))
-local Hud=require(script.Parent.Hud)
-local v,cf=Vector3.new,CFrame.new
-local state,piles,hud,focus=nil,{},nil,{kind="aim"}
-local mobile=input.TouchEnabled and input.PreferredInput==Enum.PreferredInput.Touch
-local feedback=require(script.Parent.Feedback)()
-pcall(function() game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Chat,false) end)
-local Surface=require(core:WaitForChild("Surface"))
-local grid=Surface.new(B)
-local pencil=require(script.Parent.Pencil).new(grid)
-local carts=require(script.Parent.Carts)()
-local chips=require(script.Parent.Shavings)()
-local plane=require(script.Parent.Plane)()
-local hold,pending,armed
-local queue={}
-local lastSend,ticket=-1,0
-local inset=game:GetService("GuiService")
-local cartPose
-local opening=true
-local function send(...)
-	core.Action:FireServer(...)
-end
-local function view()
-	local pose=workspace.CurrentCamera.CFrame
-	return pose.Position,pose.LookVector
-end
-local function ray(pixel)
-	return workspace.CurrentCamera:ViewportPointToRay(pixel.X,pixel.Y).Direction.Unit
-end
-local function cursorAt(pixel)
-	-- The reticle covers the whole display, while ViewportPointToRay uses
-	-- the device-safe area. Convert both to the same GUI coordinates.
-	local pos=pixel-inset:GetGuiInset()-hud.reticle.Parent.AbsolutePosition
-	hud.reticle.Position=UDim2.fromOffset(pos.X,pos.Y)
-end
-local function touchPixel(i)
-	return Vector2.new(i.Position.X,i.Position.Y)+inset:GetGuiInset()
-end
-local function finish(cancel)
-	if hold then
-		workspace.CurrentCamera.CameraType=Enum.CameraType.Custom
-		if hold.batch then hold.batch.closed=true end
-	end
-	hold=nil
-	if cancel then
-		table.clear(queue)
-		if armed then send("cancel") end
-		armed=nil
-	end
-end
-local function activate(touch,button)
-	if not state or state.done or hud:isModal() or hold then return end
-	local cam=workspace.CurrentCamera
-	local pixel=if touch then touchPixel(touch) else cam.ViewportSize*.5
-	local d=ray(pixel)
-	if touch then
-		local hit=Surface.contact(grid,cam.CFrame.Position,d)
-		if not hit or hit.section==0 then return end
-	end
-	local char=player.Character
-	local head=char and char:FindFirstChild("Head")
-	if not head then return end
-	hold={touch=touch,lastMouse=button and button.Position,pixel=pixel,dir=d,rotation=cam.CFrame.Rotation,
-		offset=cam.CFrame.Position-head.Position}
-	cam.CameraType=Enum.CameraType.Scriptable
-	if not touch then input.MouseBehavior=Enum.MouseBehavior.LockCenter end
-end
+local input=game:GetService("UserInputService")
+local starter=game:GetService("StarterGui")
+local guiService=game:GetService("GuiService")
+local camera=workspace.CurrentCamera
+local kit=game:GetService("ReplicatedStorage"):WaitForChild("Pencil")
+local B=require(kit:WaitForChild("Balance"))
+local C=require(kit:WaitForChild("Craft"))
+local V,P,F=Vector3.new,Vector2.new,CFrame.new
+local tau=math.pi*2
+local scene=C.model(workspace,"Atelier")
+local hub=V(-7.7,4.95,3.55)
+local index,spec,turn,angle,speed,loss,reveal,done
+local active,last,center,radial,key,blocked
+local paper,drawing
+local travel,signed=0,0
+local cachedSize,oldAngle,oldReveal,oldTurn
 
--- Keep drawing during network round trips. Split long moves and keep turns
--- (including a fast out-and-back between two frames) in the server polyline.
-local function addPoint(dir)
-	local prev=hold.dir
-	local dist=(dir-prev).Magnitude
-	if dist<1e-6 then return end
-	local batch=hold.batch
-	if not batch or batch.closed or (batch.origin-view()).Magnitude>1.8 or batch.travel+dist>B.maxTravel-.01 or #batch.dirs>=B.maxSamples+1 then
-		if batch then batch.closed=true end
-		if #queue>=6 then return end
-		batch={start=prev,dirs={},travel=0,origin=view()}
-		table.insert(queue,batch)
-		hold.batch=batch
-	end
-	local path=batch.dirs
-	local base=path[#path-1] or batch.start
-	if #path>0 and (dir-base).Magnitude<.35 and (dir-prev).Unit:Dot((prev-base).Unit)>.985 then
-		batch.travel-=(prev-base).Magnitude
-		path[#path]=dir
-		batch.travel+=(dir-base).Magnitude
-	else
-		table.insert(path,dir)
-		batch.travel+=dist
-	end
-	batch.eye=view()
-	hold.dir=dir
+pcall(function() starter:SetCoreGuiEnabled(Enum.CoreGuiType.All,false) end)
+input.MouseBehavior=Enum.MouseBehavior.Default
+input.MouseIconEnabled=true
+camera.CameraType=Enum.CameraType.Scriptable
+local function view(zoom)
+	local dim=camera.ViewportSize
+	local eye=V(-5.4,10.1,26):Lerp(V(-5,8,15.2),zoom)
+	local look=V(.25,4.58,0):Lerp(V(1,5.25,0),zoom)
+	camera.CFrame=CFrame.lookAt(eye,look)
+	camera.Focus=F(look)
+	local width=if zoom>0 then 32-14*zoom else 32
+	local height=math.max(15.95-6*zoom,width*dim.Y/math.max(1,dim.X))
+	camera.FieldOfView=math.deg(2*math.atan(height*.5/(eye-look).Magnitude))
 end
-local function move(pixel)
-	local size=workspace.CurrentCamera.ViewportSize
-	pixel=Vector2.new(math.clamp(pixel.X,0,size.X),math.clamp(pixel.Y,0,size.Y))
-	if pixel==hold.pixel then return end
-	local from=hold.pixel
-	hold.pixel=pixel
-	local steps=math.ceil((pixel-from).Magnitude/math.max(1,size.Y*.24))
-	for i=1,steps do addPoint(ray(from:Lerp(pixel,i/steps))) end
-end
-local function flush()
-	local now=os.clock()
-	if pending then
-		if now-pending.time>3 then
-			pending=nil
-			finish(true)
-			send("sync")
-		end
-		return
-	end
-	local batch=queue[1]
-	if not batch then return end
-	if batch.travel<B.minTravel then
-		if batch.closed then table.remove(queue,1) end
-		return
-	end
-	local p=view()
-	if not armed then
-		if (batch.origin-p).Magnitude>2 then
-			-- A queued sample can outlive a long walk or a respawn.
-			table.remove(queue,1)
-			batch.closed=true
-			return
-		end
-		send("begin",batch.origin,batch.start,state.strokes)
-		armed=now
-		return
-	end
-	if now-armed<.095 or now-lastSend<B.cooldown(state) then return end
-	table.remove(queue,1)
-	batch.closed=true
-	armed=nil
-	local dir=table.remove(batch.dirs)
-	ticket+=1
-	lastSend=now
-	pending={time=now,ticket=ticket,exit=plane:exit()}
-	send("cut",p,dir,state.strokes,batch.dirs,ticket,batch.eye)
-end
-local function interact()
-	if not state or state.done or hud:isModal() then return end
-	local kind=focus.kind
-	if kind=="pile" or kind=="shop" or kind=="sell" then
-		finish(true)
-		local p,d=view()
-		send("use",p,d,kind,focus.id)
+view(0)
+local machine=require(script.Parent.Plane)(scene)
+local pencil=require(script.Parent.Pencil)(scene)
+local chips=require(script.Parent.Shavings)(scene)
+-- Short local cues from Studio's built-in effects. No uploaded audio.
+local function cue(path,volume)
+	local s=Instance.new("Sound")
+	s.Name="Ratchet"
+	s.SoundId="rbxasset://sounds/"..path
+	s.Volume=volume
+	s.Parent=scene
+	return function(speed)
+		s.PlaybackSpeed=speed
+		s.TimePosition=0
+		s:Play()
 	end
 end
-hud=Hud.new(gui,B,mobile,{
-	interact=interact,
-	buy=function(key,level) send("buy",key,level) end,
-	restart=function() send("restart") end,
-	language=carts.language,
-	modal=function(open)
-		finish(true)
-		if not open or hud.page~="shop" then send("cancel") end
-		input.MouseIconEnabled=open
-	end,
-})
-carts.language(hud.language)
-input:GetPropertyChangedSignal("PreferredInput"):Connect(function()
-	local new=input.TouchEnabled and input.PreferredInput==Enum.PreferredInput.Touch
-	if new==mobile then return end
-	finish(true)
-	mobile=new
-	hud.touch=new
-	hud:mount()
+local click=cue("action_jump_land.mp3",.16)
+local setDown=cue("action_get_up.mp3",.14)
+local finished=cue("volume_slider.ogg",.19)
+local function quality()
+	return if loss<spec.lead*.14 then 3 elseif loss<spec.lead*.53 then 2 else 1
+end
+local function cancel()
+	if drawing then paper:release() end
+	travel=0 signed=0
+	active=nil last=nil key=nil
+end
+local hud
+local function choose(i)
+	if blocked or (i==index and not done) then return end
+	blocked=true cancel()
+	if drawing then paper:leave() drawing=false end
+	if index then setDown(1.33) end
+	index=if i==0 then index%#B.pencils+1 else i
+	spec=B.pencils[index]
+	turn,angle,speed,loss,reveal,done=0,2.38,0,0,0,false
+	oldTurn=nil
+	pencil:load(spec)
+	chips:reset(spec)
+	hud:paper(false,paper~=false)
+	hud:reset(index)
+	view(0)
+	blocked=false
+end
+local function write()
+	if blocked or drawing or not done or not paper then return end
+	cancel()
+	drawing=true
+	setDown(.95)
+	paper:enter(pencil.model,spec)
+	hud:paper(true,true)
+end
+hud=require(script.Parent.Hud)(choose,write,function()
+	if drawing then paper:clear() setDown(1.8) end
 end)
-local function character(c)
-	finish(true)
-	local hum=c:WaitForChild("Humanoid",10)
-	if not hum then return end
-	hum:SetStateEnabled(Enum.HumanoidStateType.Jumping,false)
-	player.CameraMode=Enum.CameraMode.LockFirstPerson
-	local cam=workspace.CurrentCamera
-	cam.CameraType=Enum.CameraType.Custom
-	cam.CameraSubject=hum
-	cam.FieldOfView=73
-	opening=true
+choose(1)
+
+local function project(point)
+	local p=camera:WorldToViewportPoint(point)
+	return P(p.X,p.Y)
 end
-player.CharacterAdded:Connect(character)
-if player.Character then task.spawn(character,player.Character) end
-core.Reply.OnClientEvent:Connect(function(s,list,code,n,fx,patch,reply)
-	local last
-	if pending and pending.ticket==reply then
-		last=pending.exit
-		pending=nil
+local function radius(origin)
+	return (project(hub+V(2.4,0,0))-origin).Magnitude
+end
+local function pos(i)
+	return P(i.Position.X,i.Position.Y)+guiService:GetGuiInset()
+end
+input.InputBegan:Connect(function(i,used)
+	if used or blocked or active or key or input:GetFocusedTextBox() then return end
+	if i.KeyCode==Enum.KeyCode.Space or i.KeyCode==Enum.KeyCode.ButtonA then
+		if done then choose(0) else key=i.KeyCode end
+		return
 	end
-	if code=="reject" then return end
-	state,piles=s,list
-	if patch then pencil:apply(patch,s.sections,code=="spawn" or code=="sync") end
-	if code=="spawn" then
-		finish(true)
-		pending=nil
-		if hud:isModal() then hud:show(nil) end
-		opening=true
+	if done and not drawing then return end
+	if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+		active=i
+		last=pos(i)
+		if drawing then paper:move(last,true) return end
+		center=project(hub)
+		radial=(last-center).Magnitude<radius(center)*1.58
 	end
-	hud:update(s)
-	local pose=W.cart(s)
-	if pose~=cartPose then carts.model:PivotTo(pose) cartPose=pose end
-	chips:sync(list)
-	if fx then
-		local from=if last and (last-fx.point).Magnitude<3 then last else fx.point+v(0,.35,if fx.point.Z<0 then -.3 else .3)
-		chips:burst(fx,from)
-		if s.done then finish(true) end
-	end
-	if code=="shop" then hud:openShop()
-	elseif code~="spawn" and code~="sync" then
-		feedback(code)
-		if fx and fx.collapse then hud:notify("collapse",fx.collapse.section or fx.section) else hud:notify(code,n) end
-	end
-end)
-input.InputBegan:Connect(function(i,handled)
-	if handled or input:GetFocusedTextBox() or hud:isModal() then return end
-	if i.UserInputType==Enum.UserInputType.MouseButton1 and not (mobile and input.PreferredInput==Enum.PreferredInput.Touch) then activate(nil,i)
-	elseif i.UserInputType==Enum.UserInputType.Touch then activate(i)
-	elseif i.KeyCode==Enum.KeyCode.E then interact() end
 end)
 input.InputChanged:Connect(function(i)
-	if not hold then return end
-	if i==hold.touch then move(touchPixel(i))
-	elseif not hold.touch and i.UserInputType==Enum.UserInputType.MouseMovement then
-		-- A locked pointer reports relative deltas. A platform may instead
-		-- supply successive absolute positions with zero Delta. Never sum both.
-		local delta=i.Delta
-		if delta==Vector3.zero and hold.lastMouse then delta=i.Position-hold.lastMouse end
-		hold.lastMouse=i.Position
-		move(hold.pixel+Vector2.new(delta.X,delta.Y))
+	if drawing then
+		if i==active or (i.UserInputType==Enum.UserInputType.MouseMovement and (not active or active.UserInputType==Enum.UserInputType.MouseButton1)) then
+			paper:move(pos(i),active~=nil)
+		end
+		return
 	end
+	if not active or done then return end
+	if i~=active and not (i.UserInputType==Enum.UserInputType.MouseMovement and active.UserInputType==Enum.UserInputType.MouseButton1) then return end
+	local p=pos(i)
+	local delta=0
+	if radial then
+		local a,b=last-center,p-center
+		if math.min(a.Magnitude,b.Magnitude)>.20*radius(center) then
+			delta=math.atan2(a.Y*b.X-a.X*b.Y,a:Dot(b))
+		end
+	else
+		-- A ratcheting drive turns short swipes in either direction into feed.
+		delta=-(p-last).Magnitude*8/math.max(240,math.min(camera.ViewportSize.Y,camera.ViewportSize.X*.65))
+	end
+	last=p
+	if math.abs(delta)<.001 then return end
+	travel+=math.abs(delta)/tau signed+=delta
 end)
 input.InputEnded:Connect(function(i)
-	if not hold then return end
-	if i==hold.touch or (not hold.touch and i.UserInputType==Enum.UserInputType.MouseButton1) then
-		finish(false)
+	if i==active or (active and i.UserInputType==Enum.UserInputType.MouseButton1 and active.UserInputType==i.UserInputType) then
+		if drawing then paper:release() end
+		active=nil last=nil
 	end
+	if key==i.KeyCode then key=nil end
 end)
-input.WindowFocusReleased:Connect(function() finish(true) end)
-run:BindToRenderStep("Pencil.Contact",Enum.RenderPriority.Camera.Value+2,function(dt)
-	local cam=workspace.CurrentCamera
-	local char=player.Character
-	local head=char and char:FindFirstChild("Head")
-	if not state or not head then return end
-	local modal=hud:isModal()
-	input.MouseIconEnabled=modal
-	if opening then
-		cam.CFrame=CFrame.lookAt(head.Position,v(W.spawnPoint(state).X-.75,4.6,0))
-		opening=false
+input.WindowFocusReleased:Connect(cancel)
+guiService.MenuOpened:Connect(cancel)
+
+run:BindToRenderStep("Atelier",Enum.RenderPriority.Camera.Value+1,function(dt)
+	if blocked then travel=0 signed=0 return end
+	if drawing then
+		if camera.ViewportSize~=cachedSize then
+			cachedSize=camera.ViewportSize
+			hud:resize(cachedSize)
+			paper:resize()
+		end
+		hud:update(spec,turn,0,Vector2.zero,0,true,quality())
+		return
 	end
-	if hold then
-		if not hold.touch then input.MouseBehavior=Enum.MouseBehavior.LockCenter end
-		cam.CFrame=cf(head.Position+hold.offset)*hold.rotation
+	local total=spec.wood+spec.lead
+	local step=0
+	if not done then
+		local rate=if turn<spec.wood then .93 else .62
+		local distance=if key then rate*dt else math.min(travel,math.max(.085,dt*3.2))
+		step=math.min(total-turn,distance)
+		angle+=(if key then -step*tau else signed)
+		speed+=(step/math.max(dt,.001)-speed)*(1-math.exp(-dt*9))
+		local lead=math.clamp(turn+step-spec.wood,0,step)
+		if speed>B.limit then loss+=lead end
+		if math.floor((turn+step)*6)>math.floor(turn*6) then
+			click((if lead>0 then 1.94 else 1.28)+.11*math.min(speed,2))
+		end
+		turn+=step
+		if turn>=total then
+			done=true cancel() finished(1.34)
+			if paper==nil then
+				paper=require(script.Parent.Paper)(scene) or false
+				hud:paper(false,paper~=false)
+			end
+		end
 	end
-	local p,d=view()
-	if hold then
-		local pixel=hold.pixel
-		cursorAt(pixel)
-		focus=Surface.hit(grid,p,ray(pixel),B.effect(state,"Blade"),B.effect(state,"Width")) or {kind="aim"}
-	else
-		cursorAt(cam.ViewportSize*.5)
-		focus=W.target(p,d,grid,piles,state)
+	signed=0 travel=0
+	if done then reveal=math.min(1,reveal+dt*.88) end
+	local zoom=reveal*reveal*(3-2*reveal)
+	if camera.ViewportSize~=cachedSize then
+		cachedSize=camera.ViewportSize
+		hud:resize(cachedSize)
+		view(zoom)
 	end
-	local progress=if hold and queue[1] then math.min(1,queue[1].travel/.2) else 0
-	pencil:guide(focus,not modal and not state.done)
-	hud:target(focus.kind,math.abs(progress),focus.material,focus.section,focus.depth,focus.edgeHidden)
-	chips:target(if focus.kind=="pile" and not modal then focus.id else nil)
-	chips:step(dt)
-	plane:step(grid,cam,focus,hold~=nil,not modal and not state.done,B.effect(state,"Width"),head.AssemblyLinearVelocity.Magnitude)
-	flush()
-end)
-send("sync")
-task.spawn(function()
-	while not state do task.wait(1) if not state then send("sync") end end
+	if oldAngle~=angle or oldReveal~=reveal or oldTurn~=turn then
+		local spin=turn*tau+zoom*math.pi/2
+		machine:step(angle,spin)
+		pencil:step(turn,spin,zoom,zoom*1.32)
+		if oldReveal~=reveal then view(zoom) end
+		oldAngle,oldReveal,oldTurn=angle,reveal,turn
+		scene:SetAttribute("Grade",spec.grade)
+		scene:SetAttribute("Turns",turn)
+		scene:SetAttribute("PointRadius",B.radius(spec,turn))
+		scene:SetAttribute("Complete",done)
+		scene:SetAttribute("Stars",if done then quality() else 0)
+	end
+	chips:step(math.min(dt,.06),turn,step)
+	local grip=project(hub+V(math.cos(angle)*2.4,math.sin(angle)*2.4,0))
+	hud:update(spec,turn,speed,grip,radius(project(hub)),done,quality())
 end)

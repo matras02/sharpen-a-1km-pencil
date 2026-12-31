@@ -1,48 +1,18 @@
---!strict
--- All quantities are integer shaving units. A single unit occupies one bag slot.
--- Effects include level zero. Costs are indexed by the level being purchased.
-local B = {}
--- Represented workload. Geometry and the two ends of the pencil stay fixed.
-B.stageMeters = 50
-B.testMode = false
-B.testMeters = 5
-B.meters = if B.testMode then B.testMeters else B.stageMeters
-assert(B.meters > 0, "Stage length must be positive")
-B.count = math.clamp(math.ceil(B.meters / 5), 1, 10)
-B.sectionStart = 1.8
-B.sectionSize = 6
-B.studs = B.sectionSize * B.count
-B.coreRadius = 1.4
-B.collapse = 0.80
-B.cutDepth = .28 * (B.count * 5 / B.meters)
-B.brushRadius = 2.20 -- studs, in uncut surface coordinates
-B.brushUpgrade = .22
-B.paintThickness = .15
-B.startingCoins = 0
-B.startingLevels = { Blade = 0, Width = 0, Speed = 0, Bag = 0, Scoop = 0 }
-
-B.goldChance = 0.02 -- one bonus shaving instead of one ordinary unit per lucky stroke
-B.prices = { Wood = 1, Paint = 2, Graphite = 4, Gold = 90 }
-B.pickupOrder = { "Gold", "Graphite", "Paint", "Wood" }
-
-B.order = { "Blade", "Width", "Speed", "Bag", "Scoop" }
-B.upgrades = {
-	Blade = { effects = { 4, 5, 6, 7 }, costs = { 780, 2950, 6800 } },
-	Width = { effects = { 3, 4, 5, 6 }, costs = { 810, 3150, 6950 } },
-	Speed = { effects = { 265, 230, 200, 175 }, costs = { 730, 2750, 5650 } },
-	Bag = { effects = { 576, 960, 1536, 2304 }, costs = { 700, 2350, 4800 } },
-	Scoop = { effects = { 144, 288, 576, 1152 }, costs = { 650, 2000, 3950 } },
+-- Three blanks made for this bench. Lengths are in studs, travel in crank revolutions.
+local B = {
+	limit = 1.33, axis = 5.4, tip = -3.2, stock = 1.8, blunt = 1.31, point = .026, slope = .235,
+	pencils = {
+		{grade="HB", name="Мёд", sides=6, core=.52, wood=4.5, lead=2.25,
+			body=0xFFB315, edge=0xDD6B10, stripe=0xFFCF38, foil="572D22", cap=0x2B4545, rubber=0xE57260},
+		{grade="2B", name="Лагуна", sides=8, core=.62, wood=4, lead=2.75,
+			body=0x147679, edge=0x103953, stripe=0x67D7BC, foil="FFE5A1", cap=0xF5C25D, rubber=0xFAE5C2},
+		{grade="4B", name="Вишня", sides=6, core=.75, wood=3.5, lead=3.5,
+			body=0xBD2838, edge=0x72233C, stripe=0xFFE1AA, foil="FFE5AC", cap=0x242637, rubber=0xD64542},
+	}
 }
-B.minTravel = .006 -- ray chord length (about 4 pixels at 1080p)
-B.maxTravel = 3.8
-B.maxSamples = 24
-
-function B.effect(state: { levels: { [string]: number } }, key: string): number
-	return B.upgrades[key].effects[state.levels[key] + 1]
+function B.radius(spec,turn)
+	local wood=math.clamp(turn/spec.wood,0,1)
+	local lead=math.clamp((turn-spec.wood)/spec.lead,0,1)
+	return B.blunt+(spec.core-B.blunt)*wood+(B.point-spec.core)*lead
 end
-
-function B.cooldown(state: { levels: { [string]: number } }): number
-	return B.effect(state,"Speed") / 1000
-end
-
 return B

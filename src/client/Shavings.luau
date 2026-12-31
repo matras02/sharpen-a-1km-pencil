@@ -1,124 +1,91 @@
--- Ballistic fragments are decoration. Only the server pile ids can be collected.
+-- Paper-thin curled strips with a stripe of lacquer. Recycle a finite pool;
+-- only airborne debris is stepped. No contacts or physics replication.
 local Mesh=require(script.Parent.Mesh)
-local Craft=require(game:GetService("ReplicatedStorage").Pencil.Craft)
-local V,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
-local order={"Wood","Paint","Graphite","Gold"}
-local black=Color3.new(0,0,0)
-local fill=Color3.fromRGB(255,200,83)
-local outline=Color3.fromRGB(255,233,165)
-local gravity=V(0,-39,0)
-local function piece(kind,where,parent,scale)
-	local p=Mesh.clone(kind,parent,where,scale)
-	if kind=="Graphite" then
-		-- Zero emission on an unlit material keeps the facets black under the desk lights.
-		p.Color=black
-		p.Material=Enum.Material.Neon
-		p.Reflectance=0
-	end
-	p.CastShadow=true
-	return p
-end
-return function()
-	local group=Craft.model(workspace,"Shavings")
-	local piles,flight={},{}
-	local rng=Random.new()
-	local highlight=Instance.new("Highlight")
-	highlight.DepthMode=Enum.HighlightDepthMode.Occluded
-	highlight.Enabled=false
-	highlight.Parent=group
-	for _,kind in ipairs(order) do Mesh.clone(kind,nil,cf()):Destroy() end
-	local api={}
-	local selected
-	function api:target(id)
-		local rec=piles[id]
-		if selected==rec then return end
-		selected=rec
-		if rec then
-			highlight.FillColor=if rec.graphite then black else fill
-			highlight.FillTransparency=if rec.graphite then 1 else .8
-			highlight.OutlineColor=if rec.graphite then black else outline
-		end
-		highlight.Adornee=rec and rec.m or nil
-		highlight.Enabled=rec~=nil
-	end
-	function api:sync(list)
-		local keep={}
-		for _,p in ipairs(list) do
-			local id=p.id
-			keep[id]=true
-			local rec=piles[id] or {m=Craft.model(group,"Pile "..id),pieces={},graphite=p.counts.Graphite>0}
-			piles[id]=rec
-			local n=0
-			for _,k in ipairs(order) do
-				local qty=p.counts[k]
-				local total=if qty==0 then 0 else math.clamp(math.ceil(math.sqrt(qty)*.72),1,if k=="Gold" then 3 else 11)
-				local row=rec.pieces[k] or {}
-				rec.pieces[k]=row
-				while #row>total do table.remove(row):Destroy() end
-				-- Existing curls move only if an earlier row changed its visible size.
-				local first=if row.offset==n and rec.pos==p.pos then #row+1 else 1
-				row.offset=n
-				for j=first,total do
-					local index=n+j
-					local angle=index*2.39996+id
-					local r=math.sqrt((index-1)%10)*.38
-					local h=if k=="Graphite" then .17 else .275
-					local pos=V(p.pos.X+math.cos(angle)*r,h+math.floor((index-1)/10)*.35,p.pos.Z+math.sin(angle)*r)
-					local pose=cf(pos)*rot(.16*math.cos(index),angle,.25*math.sin(index))
-					if row[j] then row[j]:PivotTo(pose)
-					else row[j]=piece(k,pose,rec.m,if k=="Gold" then 1.28 else 1) end
+local B=require(game.ReplicatedStorage.Pencil.Balance)
+local V,F,R=Vector3.new,CFrame.new,CFrame.Angles
+local function curl()
+	local data={v={},f={},c={0xE99B4B,0xFBD589,0xFFE5AD,0xFFFFFF}}
+	for i=0,15 do
+		local t=i*.53
+		local radius=.11+.34*i/15
+		for j,w in ipairs({-.29,.17,.28}) do
+			local p=V(w+.018*i-.14,radius*math.cos(t),radius*math.sin(t))
+			table.insert(data.v,p.X) table.insert(data.v,p.Y) table.insert(data.v,p.Z)
+			if i>0 and j>1 then
+				local n=i*3+j
+				local k=if j==3 then 4 elseif i%4==0 then 3 else 2
+				for _,ix in ipairs({n-4,n-3,n,k,n-4,n,n-1,k,n,n-3,n-4,1,n-1,n,n-4,1}) do
+					table.insert(data.f,ix)
 				end
-				n+=total
-			end
-			rec.pos=p.pos
-		end
-		for id,rec in pairs(piles) do
-			if not keep[id] then
-				if selected==rec then self:target(nil) end
-				rec.m:Destroy()
-				piles[id]=nil
 			end
 		end
 	end
-	local function launch(kind,origin,v,span,scale,delay)
-		if #flight>=30 then table.remove(flight,1).p:Destroy() end
-		local p=piece(kind,cf(origin),group,scale)
-		table.insert(flight,{p=p,origin=origin,v=v,t=-delay,span=span,spin=rng:NextNumber(-12,12)})
-	end
-	function api:burst(fx,origin)
-		local count=0
-		for _,kind in ipairs(order) do
-			local qty=fx.counts[kind]
-			for i=1,math.min(3,math.ceil(qty/5)) do
-				local dest=if kind=="Graphite" and fx.lead then fx.lead else fx.deposit
-				local finish=dest+V(rng:NextNumber(-.89,.89),0,rng:NextNumber(-.7,.7))
-				local span=.36+math.sqrt(math.max(0,origin.Y)/50)+rng:NextNumber(-.1,.08)
-				local v=(finish-origin)/span-gravity*(.5*span)
-				launch(kind,origin,v,span,rng:NextNumber(.68,1.02),count*.025)
-				count+=1
-			end
+	return Mesh.build(data,"Wood curl",true)
+end
+
+return function(parent)
+	local proto,em,_,_,_,colors=curl()
+	proto.CastShadow=false
+	local folder=Instance.new("Folder")
+	folder.Name="Catch tray"
+	folder.Parent=parent
+	local api={pool={},count=0,wood=0,lead=0}
+	local rand=Random.new()
+	local function range(a,b) return rand:NextNumber(a,b) end
+	for i=1,64 do
+		local p
+		if i<=36 then
+			p=proto:Clone()
+			p.Size=proto.Size*range(.56,1.08)
+		else
+			p=Instance.new("WedgePart")
+			p.Anchored=true p.CanCollide=false p.CanTouch=false p.CanQuery=false
+			p.CastShadow=false
+			p.Color=if i%3==0 then Color3.fromHex("45404B") else Color3.fromHex("1D1926")
+			p.Size=V(range(.13,.25),range(.12,.22),range(.22,.46))
 		end
-		local span=fx.collapse
-		if span then
-			-- A few flecks tumble out of the removed slice and vanish above the desk.
-			local kind=if fx.counts.Graphite>0 then "Graphite" else "Wood"
-			for i=1,6 do
-				local x=span.x0+(span.x1-span.x0)*(i-.5)/6
-				local side=if i%2==0 then -1 else 1
-				local v=V(rng:NextNumber(-2,2),rng:NextNumber(0,3),side*rng:NextNumber(2,7))
-				launch(kind,V(x,5.2,0),v,.45,rng:NextNumber(.45,.8),.012*i)
-			end
-		end
+		api.pool[i]={part=p}
 	end
-	function api:step(dt)
-		for i=#flight,1,-1 do
-			local f=flight[i]
-			f.t+=dt
-			if f.t>=f.span then f.p:Destroy() table.remove(flight,i)
-			else
-				local t=math.max(f.t,0)
-				f.p:PivotTo(cf(f.origin+f.v*t+.5*gravity*t*t)*rot(t*f.spin,7*t,11*t))
+	proto:Destroy()
+	function api:reset(spec)
+		for _,d in ipairs(self.pool) do d.part.Parent=nil d.flying=false end
+		self.count=0 self.wood=0 self.lead=0 self.spec=spec
+		em:SetColor(colors[4],Color3.fromRGB(math.floor(spec.body/65536)%256,math.floor(spec.body/256)%256,spec.body%256))
+	end
+	function api:emit(turn)
+		local black=turn>=self.spec.wood
+		local r=B.radius(self.spec,turn)
+		local ix
+		if black then self.lead=self.lead%28+1 ix=36+self.lead
+		else self.wood=self.wood%36+1 ix=self.wood end
+		local d=self.pool[ix]
+		local x=if black then range(.05,math.max(.15,(self.spec.core-r)/B.slope)) else range(.25,(1.59-r)/B.slope)
+		d.pos=V(B.tip+x,B.axis+r+x*B.slope,.48)
+		d.vel=V(range(-1.5,4.2),range(.65,3.8),range(3.35,5.25))
+		d.rot=R(range(0,6),range(0,6),range(0,6))
+		d.twist=range(3,10)
+		d.floor=if black then range(1.43,1.67) else range(1.59,1.92)
+		d.bounce=1 d.flying=true
+		d.part.CFrame=F(d.pos)*d.rot
+		d.part.Parent=folder
+	end
+	function api:step(dt,turn,delta)
+		self.count+=delta*(if turn>=self.spec.wood then 18 else 11)
+		while self.count>=1 do self.count-=1 self:emit(turn) end
+		for _,d in ipairs(self.pool) do
+			if not d.flying then continue end
+			d.vel-=V(0,33*dt,0)
+			local pos=d.pos+d.vel*dt
+			if pos.Z>1.99 then d.vel=V(d.vel.X,d.vel.Y,-2.8) end
+			if pos.Y<=d.floor then
+				pos=V(pos.X,d.floor,pos.Z)
+				if d.bounce==1 then
+					d.bounce=0 d.vel=V(d.vel.X*.4,range(1.4,3.2),range(-4,-1.5))
+				else d.flying=false end
 			end
+			d.pos=V(math.clamp(pos.X,-3.6,4.56),pos.Y,math.clamp(pos.Z,-1.83,2.1))
+			d.rot*=R(dt*d.twist,dt*3,dt)
+			d.part.CFrame=F(d.pos)*d.rot
 		end
 	end
 	return api

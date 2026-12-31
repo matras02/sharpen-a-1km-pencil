@@ -1,0 +1,282 @@
+{
+  "pcIdle": {
+    "sounds": {
+      "rbxasset://sounds/action_get_up.mp3": true,
+      "rbxasset://sounds/volume_slider.ogg": true,
+      "rbxasset://sounds/action_jump_land.mp3": true
+    },
+    "was": 0,
+    "now": 0,
+    "stand": false
+  },
+  "pcWood": {
+    "radius": 0.9534731022748106,
+    "to": 2.0668225955083446,
+    "peak": 0.018183600157499313,
+    "complete": false,
+    "from": 0,
+    "grade": "2B",
+    "seconds": 1.6977765000001455,
+    "counts": 22,
+    "fps": 60.683843990381135
+  },
+  "pcLead": {
+    "radius": 0.22675217358095257,
+    "to": 5.8205917889770715,
+    "peak": 0.01857619918882847,
+    "complete": false,
+    "from": 2.0668225955083446,
+    "grade": "2B",
+    "seconds": 3.4820012000000133,
+    "counts": 64,
+    "fps": 60.314462926975864
+  },
+  "pcPoint": {
+    "radius": 0.026000000000000023,
+    "to": 6.75,
+    "peak": 0.018302200362086296,
+    "complete": true,
+    "from": 5.8205917889770715,
+    "grade": "2B",
+    "seconds": 1.5484043999995265,
+    "counts": 64,
+    "fps": 60.79602258912719
+  },
+  "space1": {
+    "1": "2278, 1124",
+    "2": "-5.400000095367432, 10.100000381469727, 26",
+    "3": "Enum.CameraType.Scriptable",
+    "4": "0, 58",
+    "5": "0, 0",
+    "6": 56,
+    "7": 57,
+    "8": {
+      "Stars": 0,
+      "PointRadius": 0.9899800061374902,
+      "Turns": 2.0001249616406866,
+      "Grade": "4B",
+      "Complete": false
+    }
+  },
+  "spaceHold": {
+    "sounds": {
+      "rbxasset://sounds/action_get_up.mp3": true,
+      "rbxasset://sounds/volume_slider.ogg": true,
+      "rbxasset://sounds/action_jump_land.mp3": true
+    },
+    "was": 2.0001249616406866,
+    "now": 2.0001249616406866,
+    "stand": false
+  },
+  "space2": {
+    "1": "2278, 1124",
+    "2": "-5.10705041885376, 8.562015533447266, 18.090364456176758",
+    "3": "Enum.CameraType.Scriptable",
+    "4": "0, 58",
+    "5": "0, 0",
+    "6": 56,
+    "7": 99,
+    "8": {
+      "Stars": 3,
+      "PointRadius": 0.026000000000000023,
+      "Turns": 7,
+      "Grade": "4B",
+      "Complete": true
+    }
+  },
+  "repeat": {
+    "stars": 3,
+    "radius": 0.026000000000000023,
+    "changes": 15,
+    "turns": 6.75,
+    "peak": 0.01842229999601841,
+    "fps": 60.14442034431878
+  },
+  "videoTurn": {
+    "radius": 0.026000000000000023,
+    "to": 6.75,
+    "peak": 0.01860079914331436,
+    "complete": true,
+    "from": 0,
+    "grade": "HB",
+    "seconds": 6.782376499999373,
+    "counts": 64,
+    "fps": 60.14860351381665
+  },
+  "videoSheet": {
+    "1": "881, 1044",
+    "2": {
+      "Stars": 3,
+      "PointRadius": 0.026000000000000023,
+      "Turns": 6.75,
+      "Grade": "HB",
+      "Complete": true
+    }
+  },
+  "videoSketch": {
+    "camera": "0, 0, 120",
+    "count": 210,
+    "grade": "HB"
+  },
+  "mobOne": {
+    "radius": 1.1500000000299377,
+    "to": 0.9999999998128898,
+    "peak": 0.019094200804829597,
+    "complete": false,
+    "from": 0,
+    "grade": "4B",
+    "seconds": 1.3157889000003706,
+    "counts": 10,
+    "fps": 60.94945088476966
+  },
+  "mobSwipe": {
+    "radius": 0.563258659045716,
+    "to": 4.402755101298334,
+    "peak": 0.018765199929475784,
+    "complete": false,
+    "from": 0.9999999998128898,
+    "grade": "4B",
+    "seconds": 2.5181783999996696,
+    "counts": 52,
+    "fps": 60.36109276452373
+  },
+  "mobFinish": {
+    "radius": 0.5385296391567376,
+    "to": 4.522301468164943,
+    "peak": 0.02704720012843609,
+    "complete": false,
+    "from": 4.402755101298334,
+    "grade": "4B",
+    "seconds": 3.715857600000163,
+    "counts": 55,
+    "fps": 60.27735130902435
+  },
+  "mobRetryWood": {
+    "menu": 0,
+    "focus": 0,
+    "began": 1,
+    "changes": 207,
+    "result": {
+      "radius": 0.6661519097992514,
+      "to": 3.9053429774898065,
+      "peak": 0.018727999180555344,
+      "complete": false,
+      "from": 0,
+      "grade": "4B",
+      "seconds": 3.731311800000185,
+      "counts": 43,
+      "fps": 60.27285960302049
+    },
+    "ended": 1
+  },
+  "mobRetryLead": {
+    "menu": 0,
+    "focus": 0,
+    "began": 1,
+    "changes": 242,
+    "result": {
+      "radius": 0.026000000000000023,
+      "to": 7,
+      "peak": 0.034159399569034576,
+      "complete": true,
+      "from": 3.9053429774898065,
+      "grade": "4B",
+      "seconds": 4.315525700000762,
+      "counts": 64,
+      "fps": 60.21190560057763
+    },
+    "ended": 1
+  },
+  "touch1": {
+    "menu": 0,
+    "focus": 0,
+    "began": 1,
+    "changes": 62,
+    "result": {
+      "radius": 1.1500000000299377,
+      "to": 0.9999999998128898,
+      "peak": 0.01871749944984913,
+      "complete": false,
+      "from": 0,
+      "grade": "4B",
+      "seconds": 1.316391599999406,
+      "counts": 10,
+      "fps": 60.881760354858876
+    },
+    "ended": 1
+  },
+  "touch2": {
+    "menu": 0,
+    "focus": 0,
+    "began": 1,
+    "changes": 152,
+    "result": {
+      "radius": 0.563258659045716,
+      "to": 4.402755101298334,
+      "peak": 0.018641600385308266,
+      "complete": false,
+      "from": 0.9999999998128898,
+      "grade": "4B",
+      "seconds": 2.5191677999991953,
+      "counts": 52,
+      "fps": 60.33738602091078
+    },
+    "ended": 1
+  },
+  "touch3": {
+    "menu": 0,
+    "focus": 0,
+    "began": 1,
+    "changes": 206,
+    "result": {
+      "radius": 0.026000000000000023,
+      "to": 7,
+      "peak": 0.01876229979097843,
+      "complete": true,
+      "from": 4.402755101298334,
+      "grade": "4B",
+      "seconds": 3.715311400000246,
+      "counts": 64,
+      "fps": 60.29940469266415
+    },
+    "ended": 1
+  },
+  "mobHBCut": {
+    "menu": 0,
+    "focus": 0,
+    "began": 1,
+    "changes": 208,
+    "result": {
+      "radius": 0.026000000000000023,
+      "to": 6.75,
+      "peak": 0.018907999619841576,
+      "complete": true,
+      "from": 0,
+      "grade": "HB",
+      "seconds": 3.451182599999811,
+      "counts": 64,
+      "fps": 60.269195840292944
+    },
+    "ended": 1
+  },
+  "mobReturn": {
+    "1": "290.5, 315",
+    "2": {
+      "Stars": 1,
+      "PointRadius": 0.026000000000000023,
+      "Turns": 6.75,
+      "Grade": "HB",
+      "Complete": true
+    }
+  },
+  "mobClear": {
+    "1": "290.5, 315",
+    "2": {
+      "Stars": 1,
+      "PointRadius": 0.026000000000000023,
+      "Turns": 6.75,
+      "Grade": "HB",
+      "Complete": true
+    }
+  }
+}
