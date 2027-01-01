@@ -1,6 +1,6 @@
 # Sharpen a 1 KM Pencil
 
-[Открыть файл для Roblox Studio](Sharpen.rbxlx) · [Луг и срез кончика](tests/meadow.md) · [Проверки торговли](tests/economy-report.md) · [Расчёт времени](tests/economy-pace.txt)
+[Открыть файл для Roblox Studio](Sharpen.rbxlx) · [Матовая древесина](tests/cedar.md) · [Луг и срез кончика](tests/meadow.md) · [Проверки торговли](tests/economy-report.md) · [Расчёт времени](tests/economy-pace.txt)
 
 ![Стол под открытым небом](evidence/meadow/start.jpg)
 

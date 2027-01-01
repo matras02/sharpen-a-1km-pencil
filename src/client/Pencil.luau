@@ -42,7 +42,8 @@ local function metalTail(model)
 	return {rubber}
 end
 
-local function surface(image,editable)
+local function surface(finish,editable)
+	local image=finish and finish.color
 	local raw={v={},f={},c=if image then {0xFFFFFF,0xF7F1EB,0xE2DFD9,0xC6BDA8,0xFFF9E8} else
 		{0x225C4B,0xE5B47F,0x343338,0xB0875A,0x245E4B}}
 	local stride=if editable then 1 else L
@@ -59,7 +60,11 @@ local function surface(image,editable)
 	end
 	local part,em,ids,center,faces,colors=Mesh.build(raw,"Lacquered cedar",true)
 	part.Reflectance=0
+	-- Scope the finish to the wood, paint and graphite. Brass and rubber
+	-- have their own mesh. Retain the atlas on lower graphics settings.
+	part.Material=Enum.Material.Wood
 	if image then part.TextureContent=Content.fromObject(image) end
+	if finish and finish.appearance then finish.appearance:Clone().Parent=part end
 	-- Distinct UV islands per material, shared positions at every boundary.
 	local uvs,kind,radii,offsets={},{},{},{}
 	-- Grain is cut from the solid. Project the same timber coordinate
@@ -419,10 +424,10 @@ local function surface(image,editable)
 	return slot
 end
 
-return function(parent,image)
+return function(parent,finish)
 	local model=C.model(parent,"One kilometre")
 	local api={model=model,tail=metalTail(model)}
-	local distant=surface(image,false)
+	local distant=surface(finish,false)
 	api.coarse=distant
 	local blocks={}
 	for i=0,last do
@@ -432,7 +437,7 @@ return function(parent,image)
 	end
 	local detail={}
 	for i=1,3 do
-		local piece=surface(image,true)
+		local piece=surface(finish,true)
 		piece.part.Name="Working surface "..i
 		local colliders={}
 		for j=1,L/3 do
