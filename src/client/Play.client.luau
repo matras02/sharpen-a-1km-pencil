@@ -15,6 +15,7 @@ local scene=C.model(workspace,"Workshop")
 local ok,finish=pcall(require(script.Parent.Finish))
 local toolModel=C.model(scene,"Bench plane")
 local plane=require(script.Parent.Plane)(toolModel,materials.grain)
+local sole=require(script.Parent.Sole)(B)
 local chips=require(script.Parent.Shavings)(scene)
 local pencil=require(script.Parent.Pencil)(scene,if ok then finish else nil)
 local state,held,aim,hud
@@ -155,7 +156,7 @@ end
 local function put(p,pose,r)
 	contact=p frame=pose
 	if not p then return end
-	local original=B.original(p.X,math.round(p.Y/B.pitch))
+	local original=B.blank(state,p.X,math.round(p.Y/B.pitch))
 	depth=math.clamp(1-r/original,0,1)
 	black=r<=B.core+.02
 	paint=not black and original>=7.78 and depth<.003
@@ -243,8 +244,9 @@ core.Reply.OnClientEvent:Connect(function(verb,a,b,c,d,e,f,g)
 	if verb=="init" then
 		cancel()
 		state,coins,level=a,b,c
-		startX=0
-		while startX<B.total and B.progress(state,startX)>=1 do startX+=1 end
+		B.prepare(state)
+		startX=state.front
+		sole:dirty()
 		pencil:update(state,if root then root.Position.X else 0)
 		toolModel.Parent=scene
 	elseif verb=="spawn" then
@@ -266,7 +268,8 @@ core.Reply.OnClientEvent:Connect(function(verb,a,b,c,d,e,f,g)
 			coins=e
 			hud:reward(f,dark,false)
 		end
-		while startX<B.total and B.progress(state,startX)>=1 do startX+=1 end
+		startX=state.front
+		sole:dirty()
 		pencil:update(state,if root then root.Position.X else 0,lo,hi)
 		local point=b[math.ceil(#b*.5)]
 		local spot=B.contact(state,point)
@@ -321,7 +324,9 @@ run:BindToRenderStep("Sharpen",Enum.RenderPriority.Camera.Value+2,function(dt)
 				pose=turn+pose.Position
 			end
 			lastPose=pose
-			plane:step(pose,0,level,false)
+			-- Solve last. Interpolating two safe poses can cut through a lip.
+			local placed=sole:resolve(state,pose,level)
+			plane:step(placed,0,level,false)
 		else
 			lastPose=nil
 			if not hand or hand.Parent~=root.Parent then

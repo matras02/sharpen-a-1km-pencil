@@ -1,0 +1,70 @@
+-- Shape regression for a worn point, the edge of a long hollow, and a
+-- through-cut far away from the point. No Studio objects or remotes needed.
+local B=require("../src/shared/Balance")
+local a=math.pi/6
+local function swipe(t,x,y)
+	return B.stroke(t,{vector.create(x,a,0),vector.create(y,a,0)},0,1)
+end
+local function radii(t)
+	local values={}
+	for x=0,38 do
+		for j=0,B.sides-1 do values[x*B.sides+j]=B.radiusAt(t,x,j) end
+	end
+	return values
+end
+
+local t=B.fresh()
+local last=radii(t)
+for i=1,100 do
+	local before=t.front
+	local _,w,g,lo,hi=swipe(t,0,9)
+	assert(w>=0 and g>=0)
+	local current=radii(t)
+	for k,r in pairs(current) do
+		assert(r<=last[k]+1e-6,"material grew back")
+		if r~=last[k] then
+			local x=math.floor(k/B.sides)
+			assert(lo<=x and hi>=x,"dirty range missed the bevel")
+		end
+	end
+	last=current
+	if t.front>before then
+		local x=t.front
+		for j=0,B.sides-1 do
+			assert(B.radiusAt(t,x,j)<=.106,"swollen point")
+			assert(B.radiusAt(t,x+5,j)<=B.core+.0001,"exposed lead lost")
+			assert(B.radiusAt(t,x+26,j)==B.original(x+26,j))
+		end
+	end
+	if t.front>=8 then break end
+end
+assert(t.front==8)
+print("Receded point",t.front,"remaining tip radius",B.radiusAt(t,8,3))
+
+-- Legacy state matching the reported defect: first eight slices are gone,
+-- radius on one side at x=8 just .16, the opposite side still ~3.
+local damaged=B.fresh()
+for x=0,7 do
+	buffer.writeu16(damaged.depth,2*(x*(B.sides+1)+B.sides),65535)
+end
+buffer.writeu16(damaged.depth,2*(8*(B.sides+1)+3),math.round((B.original(8,3)-.16)*4096))
+B.prepare(damaged)
+assert(damaged.front==8 and damaged.meters==0)
+assert(math.abs(B.radiusAt(damaged,8,3)-B.radiusAt(damaged,8,21))<1e-6)
+assert(B.radiusAt(damaged,8,21)<.106 and B.radiusAt(damaged,13,21)==B.core)
+
+local body=B.fresh()
+for i=1,30 do swipe(body,35,45) end
+local floor=B.radiusAt(body,40,3)
+for j=1,5 do
+	local height=B.radiusAt(body,40,j)*math.cos((j-3)*B.pitch)
+	assert(math.abs(floor-height)<.004,"curved groove floor")
+end
+assert(floor<3.3 and floor>B.core)
+for i=1,50 do
+	swipe(body,35,45)
+	if B.progress(body,40)==1 then break end
+end
+assert(B.progress(body,40)==1 and body.front==0 and B.radiusAt(body,0,3)==.105)
+assert(B.radiusAt(body,31,3)==B.original(31,3))
+print("PASS: bevel, monotonic radii, planar floor, cross-cut, dirty bounds")

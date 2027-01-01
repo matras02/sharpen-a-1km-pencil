@@ -24,21 +24,25 @@ local function paint(pixels)
 	local rings = table.create(276*16)
 	for i=0,276*16-1 do
 		local a = tau*i/(276*16)
-		local ring = 17*a + 1.12*sin(5*a) + .47*sin(11*a+.38)
+		-- Dry pencil cedar has fine, close growth lines. Keep their edges
+		-- narrow so the grain doesn't look like flutes feeding into the tip.
+		local ring = 21*a + 1.32*sin(4*a) + .56*sin(12*a+.38)
 		local t = (.5+.5*cos(ring))
-		rings[i+1] = 4*sin(4*a)+4*cos(11*a+.35)+5*sin(ring)
-			- (15+6*sin(8*a))*t^9 + 3*sin(92*a+sin(19*a)) + 2*sin(137*a)
+		rings[i+1] = 3*sin(4*a)+3*cos(11*a+.35)+2.5*sin(ring)
+			- (10+5*sin(8*a))*t^14 + 1.5*sin(92*a+sin(19*a))
 	end
 	local function strip(start,h,kind)
 		local cedar,lead=kind=="cedar",kind=="lead"
 		local colors=table.create(193)
 		for i=-96,96 do
-			colors[97+i] = if cedar then rgba(239+i*.79,190+i*1.14,136+i*1.19)
-				elseif lead then rgba(65+i,65+i,69+i*1.03)
+			-- Let graphite's planes catch the warm room light without
+			-- crushing their shadow side to black. The core is cool grey.
+			colors[97+i] = if cedar then rgba(240+i*.82,194+i*1.12,149+i*1.14)
+				elseif lead then rgba(90+i,94+i,101+i*1.02)
 				else rgba(40+i*.88,92+i,76+i*.91)
 		end
-		local strength = if cedar then 13 elseif lead then 12 else 6
-		local speck = if cedar then 14 elseif lead then 23 else 8
+		local strength = if cedar then 10 elseif lead then 5 else 6
+		local speck = if cedar then 10 elseif lead then 15 else 8
 		local span = if lead then 24 else 32
 		local knots = W/span
 		for y=0,h-1 do
@@ -70,14 +74,14 @@ local function paint(pixels)
 		end
 		-- Interrupted fibres and pores, burnished graphite particles, and
 		-- occasional abrasions through the enamel. Dashes wrap across U.
-		local count = if cedar then 3300 elseif lead then 2350 else 780
+		local count = if cedar then 2850 elseif lead then 1650 else 780
 		for i=1,count do
 			local x,y=floor(random()*W),floor(random()*h)
-			local n = 1+floor(random()^3*(if cedar then 45 elseif lead then 20 else 56))
+			local n = 1+floor(random()^3*(if cedar then 32 elseif lead then 7 else 56))
 			local bright = random()>.66
 			local worn = kind=="enamel" and random()<.047
-			local delta = if cedar then (if bright then 20 else -28)
-				elseif lead then (if bright then 39 else -21) else (if bright then 12 else -12)
+			local delta = if cedar then (if bright then 17 else -21)
+				elseif lead then (if bright then 30 else -18) else (if bright then 12 else -12)
 			local intensity = delta*(.4+random()*.6)
 			for k=0,n-1 do
 				local p = 4*((start+y)*W+(x+k)%W)

@@ -43,7 +43,7 @@ local function metalTail(model)
 end
 
 local function surface(image,editable)
-	local raw={v={},f={},smoothingGroups={},c=if image then {0xFFFFFF,0xF7F1EB,0xE2DFD9,0xC6BDA8,0xFFF9E8} else
+	local raw={v={},f={},c=if image then {0xFFFFFF,0xF7F1EB,0xE2DFD9,0xC6BDA8,0xFFF9E8} else
 		{0x225C4B,0xE5B47F,0x343338,0xB0875A,0x245E4B}}
 	local stride=if editable then 1 else L
 	for x=0,L,stride do
@@ -53,23 +53,29 @@ local function surface(image,editable)
 			if x>0 then
 				local m=(x/stride-1)*N+1
 				local a,b=m+j,m+(j+1)%N
-				table.insert(raw.smoothingGroups,math.floor(j/6)) table.insert(raw.smoothingGroups,math.floor(j/6))
 				for _,k in {a,a+N,b+N,1,a,b+N,b,1} do table.insert(raw.f,k) end
 			end
 		end
 	end
 	local part,em,ids,center,faces,colors=Mesh.build(raw,"Lacquered cedar",true)
-	part.Reflectance=.018
+	part.Reflectance=0
 	if image then part.TextureContent=Content.fromObject(image) end
 	-- Distinct UV islands per material, shared positions at every boundary.
 	local uvs,kind,radii={},{},{}
+	-- Grain is cut from the solid. Project the same timber coordinate
+	-- across both sides of a groove instead of compressing an entire strip
+	-- of the atlas towards a disappearing radius.
+	local function coord(x,j,k)
+		if k==1 then return P(x/L,.021+.378*j/N) end
+		local p=normal[j]*(radii[x*N+j%N] or 0)
+		local slice=.91*p.Y+.41*p.Z
+		return P(x/L,if k==3 then .91+.036*slice else .62+.019*slice)
+	end
 	local function uv(x,j,k)
 		local ix=(k*(L+1)+x)*(N+1)+j
 		local id=uvs[ix]
 		if not id then
-			local t=j/N
-			local v=if k==3 then .841+.138*t elseif k==2 then .441+.358*t else .021+.378*t
-			id=em:AddUV(P(x/L,v)) uvs[ix]=id
+			id=em:AddUV(coord(x,j,k)) uvs[ix]=id
 		end
 		return id
 	end
@@ -92,12 +98,8 @@ local function surface(image,editable)
 	-- UVs. Recycle the small set of extra triangles as the cut advances.
 	local pool,split,loss,margin,tints={},{},{},{},{}
 	for i=0,14 do
-		local c=1-.036*i
+		local c=1-.016*i
 		tints[i]=em:AddColor(Color3.new(c,c,c),1)
-	end
-	local function coord(x,j,k)
-		local t=j/N
-		return P(x/L,if k==3 then .841+.138*t elseif k==2 then .441+.358*t else .021+.378*t)
 	end
 	local function reserve()
 		local item=table.remove(pool)
@@ -116,19 +118,42 @@ local function surface(image,editable)
 	local function material(i)
 		return if radii[i]<=B.core+.0001 then 3 elseif margin[i]<0 then 2 else 1
 	end
+	local function restore(ix)
+		local old=split[ix]
+		if not old then return end
+		em:SetFaceNormals(faces[ix],old.normals)
+		em:SetPosition(old.a,V()) em:SetPosition(old.b,V())
+		em:SetFaceVertices(old.f,{old.a,old.b,old.c})
+		em:SetFaceVertices(old.g,{old.a,old.c,old.b})
+		split[ix]=nil table.insert(pool,old)
+	end
+	-- A cut cell is one blade mark. Its two render triangles share the
+	-- normal of their diagonals, without softening the adjoining edge.
+	local normals={}
+	local function shadeCell(i,h,ix)
+		if not normals[i] and loss[i]+loss[h]+loss[i+N]+loss[h+N]<.001 then return end
+		local p=em:GetPosition(ids[h+N+1])-em:GetPosition(ids[i+1])
+		local q=em:GetPosition(ids[h+1])-em:GetPosition(ids[i+N+1])
+		local n=p:Cross(q)
+		if n.Magnitude<1e-7 then return end
+		if not normals[i] then
+			normals[i]={}
+			for k=ix,ix+1 do
+				local id=if split[k] then split[k].normals[1] else em:GetFaceNormals(faces[k])[1]
+				table.insert(normals[i],id)
+			end
+		end
+		em:SetNormal(normals[i][1],n.Unit)
+		em:SetNormal(normals[i][2],n.Unit)
+	end
 	local function shader(ix,x,j,a,b,c,upper)
 		local k1,k2,k3=material(a),material(b),material(c)
 		local face=faces[ix]
 		if k1==k2 and k2==k3 then
 			if kind[ix]==k1 and k1~=2 then return end
-			local old=split[ix]
-			if old then
+			if split[ix] or kind[ix]==-1 then
+				restore(ix)
 				em:SetFaceVertices(face,{ids[a+1],ids[b+1],ids[c+1]})
-				em:SetFaceNormals(face,old.normals)
-				em:SetPosition(old.a,V()) em:SetPosition(old.b,V())
-				em:SetFaceVertices(old.f,{old.a,old.b,old.c})
-				em:SetFaceVertices(old.g,{old.a,old.c,old.b})
-				split[ix]=nil table.insert(pool,old)
 			end
 			if kind[ix]~=k1 then
 				local u=uv(x,j,k1)
@@ -156,6 +181,11 @@ local function surface(image,editable)
 		local function cross(o,id,k)
 			local d1=if lacquer then margin[u.i] else radii[u.i]-B.core
 			local d2=if lacquer then margin[o.i] else radii[o.i]-B.core
+			-- A cut exposes cedar immediately below the thin coating.
+			-- Uncut edges instead meet on the factory bevel.
+			if lacquer and (loss[u.i]>0 or loss[o.i]>0) then
+				d1=math.min(d1,.038) d2=math.min(d2,.038)
+			end
 			local t=math.clamp(d1/(d1-d2),.001,.999)
 			em:SetPosition(id,em:GetPosition(u.id):Lerp(em:GetPosition(o.id),t))
 			for l=0,1 do
@@ -185,7 +215,16 @@ local function surface(image,editable)
 	-- Reuse the same EditableMesh allocation for a decimated patch at
 	-- medium distance. A separate mesh for each patch exhausts the mobile
 	-- instance budget. The patch collapses to zero area when not needed.
-	local farV,farF,farKind={},{},{}
+	local farV,farF,farKind,farUVs={},{},{},{}
+	local function farUV(x,j,mat)
+		if mat==1 then return uv(x,j,mat) end
+		local index=(mat*(L+1)+x)*(N+1)+j
+		if not farUVs[index] then
+			local base,span=if mat==2 then .441 else .841,if mat==2 then .358 else .138
+			farUVs[index]=em:AddUV(P(x/L,base+span*j/N))
+		end
+		return farUVs[index]
+	end
 	local function profileGrid()
 		for q=0,4 do
 			for j=0,N-1 do
@@ -225,13 +264,66 @@ local function surface(image,editable)
 					if farKind[i]~=mat then
 						farKind[i]=mat
 						local f,g=table.unpack(farF[i])
-						local a,b,c,d=uv(x-6,j,mat),uv(x,j,mat),uv(x,j+1,mat),uv(x-6,j+1,mat)
+						local a,b,c,d=farUV(x-6,j,mat),farUV(x,j,mat),farUV(x,j+1,mat),farUV(x-6,j+1,mat)
 						em:SetFaceUVs(f,{a,b,c}) em:SetFaceUVs(g,{a,c,d})
 						local col=colors[mat]
 						em:SetFaceColors(f,{col,col,col}) em:SetFaceColors(g,{col,col,col})
 					end
 				end
 			end
+		end
+	end
+	-- A missing ring is empty space, not a vertex at radius zero.
+	-- Close the surviving cross-section in its own plane. Cedar forms
+	-- an annulus around a separate graphite disk sharing the inner rim.
+	local caps,spare={},{[1]={},[-1]={}}
+	local hidden={em:AddVertex(V()),em:AddVertex(V()),em:AddVertex(V())}
+	local function makeCap(sign)
+		local cap={sign=sign,verts={},maps={}}
+		local n=em:AddNormal(V(sign,0,0))
+		local function face(a,b,c,mat)
+			if sign==1 then b,c=c,b end
+			local f=em:AddTriangle(cap.verts[a],cap.verts[b],cap.verts[c])
+			local tint=colors[if mat==3 then 3 else 4]
+			local maps=cap.maps[mat]
+			em:SetFaceNormals(f,{n,n,n})
+			em:SetFaceColors(f,{tint,tint,tint})
+			em:SetFaceUVs(f,{maps[a],maps[b],maps[c]})
+		end
+		cap.maps[2],cap.maps[3]={},{}
+		for j=0,2*N do
+			cap.verts[j]=em:AddVertex(V())
+			if j<2*N then cap.maps[2][j]=em:AddUV(P()) end
+			if j<N or j==2*N then cap.maps[3][j]=em:AddUV(P(.5,.91)) end
+		end
+		for j=0,N-1 do
+			local h=(j+1)%N
+			face(2*N,j,h,3)
+			face(j,j+N,h+N,2)
+			face(j,h+N,h,2)
+		end
+		return cap
+	end
+	local function endFace(key,x,sign)
+		local cap=caps[key]
+		if cap and cap.sign~=sign then
+			for _,id in pairs(cap.verts) do em:SetPosition(id,V()) end
+			table.insert(spare[cap.sign],cap) caps[key]=nil cap=nil
+		end
+		if not sign then return end
+		if not cap then
+			cap=table.remove(spare[sign]) or makeCap(sign)
+			caps[key]=cap
+		end
+		local p=V(x,0,0)-center
+		em:SetPosition(cap.verts[2*N],p)
+		for j=0,2*N-1 do
+			local r=radii[x*N+j%N]
+			if j<N then r=math.min(r,B.core) end
+			local d=normal[j%N]*r
+			em:SetPosition(cap.verts[j],p+d)
+			em:SetUV(cap.maps[2][j],P(.5+d.Z*.052,.62+d.Y*.019))
+			if j<N then em:SetUV(cap.maps[3][j],P(.5+d.Z*.18,.91+d.Y*.036)) end
 		end
 	end
 	function slot:update(t,origin,lo,hi)
@@ -248,20 +340,39 @@ local function surface(image,editable)
 				local i=x*N+j
 				local r=B.radiusAt(t,ax,j)
 				local full=B.original(30,j)
-				loss[i]=B.original(ax,j)-r
+				loss[i]=B.blank(t,ax,j)-r
 				local coating=.038-loss[i]
-				local sharp=B.core+(ax-5)*.374-full
-				margin[i]=if ax<=24 and loss[i]==0 then sharp else math.min(sharp,coating)
+				local sharp=B.cone(ax-t.front,j)-full
+				margin[i]=if loss[i]==0 then sharp else math.min(sharp,coating)
 				if radii[i]~=r then
 					radii[i]=r
+					for k=2,3 do
+						local key=(k*(L+1)+x)*(N+1)+j
+						if uvs[key] then em:SetUV(uvs[key],coord(x,j,k)) end
+						if j==0 and uvs[key+N] then em:SetUV(uvs[key+N],coord(x,0,k)) end
+					end
 					em:SetPosition(ids[i+1],V(x,0,0)+normal[j]*r-center)
 				end
 			end
 		end
+		if lo==0 then endFace(-1,0,if origin==0 and radii[0]>0 then -1 else nil) end
 		for x=math.max(0,lo-1),math.min(L-1,hi) do
+			local a,b=radii[x*N]>0,radii[(x+1)*N]>0
+			endFace(x,if a then x else x+1,if a==b then nil elseif a then 1 else -1)
+			if not a or not b then
+				for ix=2*x*N+1,2*(x+1)*N do
+					if kind[ix]~=-1 then
+						restore(ix)
+						em:SetFaceVertices(faces[ix],hidden)
+						kind[ix]=-1
+					end
+				end
+				continue
+			end
 			for j=0,N-1 do
 				local i,h=x*N+j,x*N+(j+1)%N
 				local ix=2*i+1
+				shadeCell(i,h,ix)
 				shader(ix,x,j,i,i+N,h+N,true)
 				shader(ix+1,x,j,i,h+N,h,false)
 			end
@@ -322,8 +433,8 @@ return function(parent,image)
 		piece.part.Parent=model
 		for j,p in ipairs(piece.colliders) do
 			local x=origin+j*3-1.5
-			local r=math.min(flat,B.original(x,3))
-			if B.progress(t,x-.5)>.02 then
+			local r=math.min(flat,B.blank(t,x,3))
+			if x<t.front or B.progress(t,x-.5)>.02 then
 				local largest=0
 				for q=0,N-1,3 do largest=math.max(largest,B.radiusAt(t,x-.5,q)) end
 				r=math.min(r,largest)
@@ -340,7 +451,7 @@ return function(parent,image)
 		local wanted={}
 		local function consider(k)
 			if k<0 or k>last or math.abs(k-middle)<2 then return end
-			local any,all=k==0,true
+			local any,all=k*L<t.front+26 and (k+1)*L>=t.front,true
 			for x=k*L,(k+1)*L do
 				local q=B.progress(t,x)
 				if q>0 then any=true end
@@ -380,7 +491,7 @@ return function(parent,image)
 		-- A foil inscription can never hover above a carved hollow.
 		for i,s in ipairs(stamps) do
 			local x=math.floor((middle-1)*L/60)*60+34+math.floor((i-1)/2)*60
-			local show=x+11<B.total
+			local show=x+11<B.total and x-11>=t.front+22
 			if show then
 				for q=x-11,x+11 do if B.progress(t,q)>0 then show=false break end end
 			end
@@ -420,7 +531,7 @@ return function(parent,image)
 		local smooth=(radial-V(slope,0,0)-across*cross).Unit
 		local up=smooth:Lerp(n,.14).Unit
 		local forward=(V(1,0,0)-up*up.X).Unit
-		return p,CFrame.fromMatrix(hit+up*.022,forward,up),r
+		return p,CFrame.fromMatrix(hit,forward,up),r
 	end
 	return api
 end
