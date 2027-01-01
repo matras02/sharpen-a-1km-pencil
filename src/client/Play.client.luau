@@ -6,7 +6,6 @@ local core=game:GetService("ReplicatedStorage"):WaitForChild("Pencil")
 local player=players.LocalPlayer
 local B=require(core:WaitForChild("Balance"))
 local C=require(core:WaitForChild("Craft"))
-local desk=require(core:WaitForChild("Desk"))()
 local materials=require(script.Parent.Materials)()
 local V,P,F,R=Vector3.new,Vector2.new,CFrame.new,CFrame.Angles
 local cam=workspace.CurrentCamera
@@ -82,7 +81,7 @@ local function cameraStart()
 	cam.CameraType=Enum.CameraType.Custom
 	cam.CameraSubject=human
 	cam.FieldOfView=60
-	cam.CFrame=CFrame.lookAt(focus+V(-9.85,3.1,10.8),focus)
+	cam.CFrame=CFrame.lookAt(focus+V(-10.14,1.95,10.9),focus)
 	cam.Focus=F(focus)
 	task.delay(.86,function()
 		player.CameraMaxZoomDistance=55
@@ -97,7 +96,7 @@ run:BindToRenderStep("Opening view",Enum.RenderPriority.Camera.Value+1,function(
 		cam.Focus=touchFocus+root.Position
 	elseif root and os.clock()<cameraUntil then
 		local focus=root.Position+V(0,2.35,0)
-		cam.CFrame=CFrame.lookAt(focus+V(-9.85,3.1,10.8),focus)
+		cam.CFrame=CFrame.lookAt(focus+V(-10.14,1.95,10.9),focus)
 		cam.Focus=F(focus)
 	end
 end)
@@ -122,6 +121,7 @@ hud=require(script.Parent.Hud)(function(verb)
 	elseif verb=="market" and market then market:open() end
 end)
 market=require(script.Parent.Market)(scene,E,send,cancel,hud)
+local desk=require(core:WaitForChild("Desk"))()
 local function updateHud()
 	if not state or not root then return end
 	local pos=root.Position

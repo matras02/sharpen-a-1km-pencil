@@ -153,7 +153,7 @@ do
 end
 
 -- Placement authority rejects invalid geometry, out-of-bounds inputs,
--- static fittings, other personal counters and piles. Missing stock is
+-- other personal counters and piles. Missing stock is
 -- usable again and repair after a reset must leave both counters valid.
 do
 	local t=B.fresh()
@@ -163,9 +163,11 @@ do
 	assert(not E.valid(t,stations,"Bogus",0,15))
 	assert(valid(-10,3.5) and valid(-38,42) and valid(3638,-42))
 	for _,p in {{-39,15},{3639,15},{90,43},{80,-43},{0/0,15},{80,math.huge},{"X",15},
-		{-21.5,3.5},{30,0},{B.total+8,0},{11,-36.4},{191,-36.4},{30.4,-34.6},{45,40}} do
+		{-21.5,3.5},{30,0},{B.total+8,0}} do
 		assert(not valid(p[1],p[2]),"placement accepted "..tostring(p[1])..","..tostring(p[2]))
 	end
+	-- Former lamp, books and cabinet footprints are now clear.
+	assert(valid(11,-36.4) and valid(191,-36.4) and valid(30.4,-34.6) and valid(45,40))
 	assert(valid(34,15) and not valid(34,15,{{x=34,z=15}}))
 	for x=24,36 do buffer.writeu16(t.depth,2*((B.sides+1)*x+B.sides),65535) end
 	B.prepare(t)

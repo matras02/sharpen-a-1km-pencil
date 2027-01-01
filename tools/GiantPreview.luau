@@ -3,6 +3,8 @@ local core=game.ReplicatedStorage.Pencil
 -- Studio-only settings are persisted in the saved place.
 game.Lighting.LightingStyle=Enum.LightingStyle.Realistic
 game.Lighting.PrioritizeLightingQuality=true
+workspace.Terrain.Decoration=true
+workspace.Terrain.GrassLength=.55
 local C,B=require(core.Craft),require(core.Balance)
 local old=workspace:FindFirstChild("EditorPreview")
 if old then old:Destroy() end

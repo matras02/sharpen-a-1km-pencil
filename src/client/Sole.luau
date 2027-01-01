@@ -78,14 +78,16 @@ return function(B)
 		radial=unit(radial)
 		local angle=math.atan2(radial.Y,radial.Z)
 		local x=math.clamp(p.X,0,total)
-		local l,h=max(0,x+heel),min(total,x+toe)
+		local incline,first,last=B.incline(state,x)
+		local l,h=max(first,x+heel),min(last,x+toe)
 		local atHeel,atToe=B.sample(state,l,angle),B.sample(state,h,angle)
 		local pitch=(atToe-atHeel)/(h-l)
 		local w=math.asin(min(.75,half/max(r,.1)))
 		local a,b=B.sample(state,x,angle-w),B.sample(state,x,angle+w)
 		local bank=(b-a)/(max(.05,a+b)*math.tan(w))
 		local tangent=V(0,radial.Z,-radial.Y)
-		local chord=unit(radial-axis*math.clamp(pitch,-.74,.74)-tangent*math.clamp(bank,-.65,.65))
+		local side=radial-tangent*math.clamp(bank,-.65,.65)
+		local chord=unit(side-axis*math.clamp(pitch+incline*side.Y,-.74,.74))
 		local factor=math.clamp((.995-dot(frame.UpVector,chord))/.19,0,1)
 		-- A narrow, deep notch is bridged by the sole. Lifting along the
 		-- steep side wall would send the blade sideways across the work.
@@ -113,9 +115,9 @@ return function(B)
 		-- cylinder's support plane. This also covers inclined and banked poses.
 		local q=unit(V(0,up.Y,up.Z))
 		local toAxis=V(0,B.axis-p.Y,-p.Z)
-		-- A nearby offcut can be lower than the shaft by up to one radius.
-		local drop=max(0,-q.Y)*(B.axis-B.tableTop)
-		local height=(B.radius+drop+dot(q,toAxis)-min(heel*dot(q,right),toe*dot(q,right))
+		-- The point can drop a radius but the opposite rim can rise.
+		local margin=if q.Y<0 then -q.Y*(B.axis-B.tableTop) else q.Y*(B.axisCeiling(state)-B.axis)
+		local height=(B.radius+margin+dot(q,toAxis)-min(heel*dot(q,right),toe*dot(q,right))
 			+half*abs(dot(q,back)))/dot(q,up)
 		local shift=max(0,height)*up.X
 		local lo=p.X+min(heel*right.X,toe*right.X)-half*abs(back.X)+min(0,shift)

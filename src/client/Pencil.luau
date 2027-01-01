@@ -466,7 +466,9 @@ return function(parent,image)
 			end
 			p.CanCollide=r>.05
 			p.Size=V(3,math.max(.02,2*r),math.max(.02,2*r))
+			local slope=B.incline(t,x)
 			p.CFrame=F(x,B.axisAt(t,x-.5),0)
+			if slope~=0 then p.CFrame=F(x,B.axisAt(t,x),0)*R(0,0,math.atan(slope)) end
 		end
 	end
 	-- The detail grid is bounded. Keep a second lower-density ring for
@@ -550,10 +552,12 @@ return function(parent,image)
 		-- longitudinal slope of the actual cut, including inside hollows.
 		local across=V(0,math.cos(theta),-math.sin(theta))
 		local r=B.sample(initial,x,theta)
-		local left,right=math.max(0,x-.62),math.min(B.total,x+.62)
+		local incline,first,finish=B.incline(initial,x)
+		local left,right=math.max(first,x-.62),math.min(finish,x+.62)
 		local slope=(B.sample(initial,right,theta)-B.sample(initial,left,theta))/(right-left)
 		local cross=(B.sample(initial,x,theta+.12)-B.sample(initial,x,theta-.12))/(.24*math.max(.9,r))
-		local smooth=(radial-V(slope,0,0)-across*cross).Unit
+		local side=radial-across*cross
+		local smooth=(side-V(slope+incline*side.Y,0,0)).Unit
 		local up=smooth:Lerp(n,.14).Unit
 		local forward=(V(1,0,0)-up*up.X).Unit
 		return p,CFrame.fromMatrix(hit,forward,up),r

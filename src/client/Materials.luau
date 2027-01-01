@@ -1,11 +1,11 @@
--- The original wood and vista are packaged with the place, without HTTP,
+-- The original wood is packaged with the place, without HTTP,
 -- asset uploads or a post-processing plug-in. All boards share one texture.
 local AS=game:GetService("AssetService")
-local codec=game:GetService("EncodingService")
 local core=game.ReplicatedStorage.Pencil
 local C=require(core.Craft)
 local V,F,P=Vector3.new,CFrame.new,Vector2.new
 
+local codec=game:GetService("EncodingService")
 local function bitmap(name,w,h)
 	local folder=core:WaitForChild(name)
 	local bytes=buffer.create(w*h*4)
@@ -17,42 +17,9 @@ local function bitmap(name,w,h)
 		buffer.copy(bytes,cursor,chunk)
 		cursor+=buffer.len(chunk) i+=1
 	end
-	-- The distant view is seen through small panes. Leave the editable
-	-- memory budget for the full-resolution geometry near the blade.
-	if name=="Harbour" then
-		local out=buffer.create(768*384*4)
-		for y=0,383 do
-			local src=math.floor(4*y/3)*w
-			for x=0,767 do
-				buffer.writeu32(out,4*(768*y+x),buffer.readu32(bytes,4*(src+math.floor(4*x/3))))
-			end
-			if y%96==95 then task.wait() end
-		end
-		bytes=out w=768 h=384
-	end
 	local image=AS:CreateEditableImage({Size=P(w,h)})
 	if image then image:WritePixelsBuffer(Vector2.zero,P(w,h),bytes) end
 	return image
-end
-local function background(parent,image,i)
-	local p=C.part(parent,"Afternoon",V(180,90,.16),F(i*180+32,23,-81),"A9BAC0")
-	p.CastShadow=false
-	if image then
-		local g=Instance.new("SurfaceGui")
-		g.Face=Enum.NormalId.Back
-		g.Active=false
-		g.LightInfluence=0
-		g.Brightness=1.5
-		g.SizingMode=Enum.SurfaceGuiSizingMode.FixedSize
-		g.CanvasSize=P(1024,512)
-		local l=Instance.new("ImageLabel")
-		l.BackgroundTransparency=1
-		l.Size=UDim2.fromScale(1,1)
-		l.ImageContent=Content.fromObject(image)
-		l.Parent=g
-		g.Parent=p
-	end
-	return p
 end
 -- Lower contrast grain for the dark walnut grip.
 local function grainMap(source)
@@ -139,17 +106,14 @@ end
 return function()
 	local m=C.model(workspace,"Workshop surfaces")
 	local api={images={},meshes={}}
-	local boards,skies={},{}
+	local boards={}
 	local base=0
-	local lastTile,lastSky
+	local lastTile
 	local success,shade,shadowMesh=pcall(contact,m)
 	if success then api.meshes[1]=shadowMesh else shade=nil end
 	local foot=C.round(m,V(.014,1.92,1.92),F(0,.06,0)*CFrame.Angles(0,0,math.pi/2),"281D17")
 	foot.Transparency=.76 foot.CastShadow=false
 	local function setup()
-		local sky=bitmap("Harbour",1024,512)
-		api.images[1]=sky
-		for i=1,3 do skies[i]=background(m,sky,i-1) end
 		local oak=bitmap("Oak",768,768)
 		if oak then
 			api.images[2]=oak
@@ -161,7 +125,7 @@ return function()
 				boards[i].Parent=m
 			end
 		end
-		lastTile=nil lastSky=nil
+		lastTile=nil
 	end
 	local ok,err=pcall(setup)
 	if not ok then warn("Fallback timber: "..tostring(err)) end
@@ -173,11 +137,6 @@ return function()
 				p.CFrame=F(96*n,.028,0)*CFrame.Angles(0,(n%2)*math.pi,0)
 			end
 			lastTile=tile
-		end
-		local index=math.clamp(math.floor((x+44)/180),1,19)
-		if index~=lastSky then
-			for i,p in ipairs(skies) do p.CFrame=F((index+i-2)*180+32,23,-81) end
-			lastSky=index
 		end
 		base=x
 	end

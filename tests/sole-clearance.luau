@@ -100,8 +100,11 @@ local function run(t,x,j,level,bank)
 	local radial=V(0,math.sin(angle),math.cos(angle))
 	local p=V(x,B.axisAt(t,x),0)+radial*B.sample(t,x,angle)
 	local axis=V(1,0,0)
-	local slope=(B.sample(t,min(B.total,x+.5),angle)-B.sample(t,max(0,x-.5),angle))
-	local up=unit(radial-slope*axis+cross(axis,radial)*bank)
+	local incline,first,last=B.incline(t,x)
+	local left,right=max(first,x-.5),min(last,x+.5)
+	local slope=(B.sample(t,right,angle)-B.sample(t,left,angle))/(right-left)
+	local side=radial+cross(axis,radial)*bank
+	local up=unit(side-(slope+incline*side.Y)*axis)
 	local raw=matrix(p,unit(axis-dot(axis,up)*up),up)
 	local pose,lift,peak=sole:resolve(t,raw,level)
 	local again,rise,cached=sole:resolve(t,raw,level)
@@ -141,12 +144,12 @@ end
 
 -- A detached, narrow graphite point sits on the desk. A tilted plane
 -- reaching across its gap must still clear the *higher* adjacent piece.
-for _,endX in {4,9,16} do
+for _,endX in {4,9,16,21,25} do
 	local offcut=B.fresh()
 	buffer.writeu16(offcut.depth,2*((endX+1)*(N+1)+N),65535)
 	B.prepare(offcut)
-	assert(B.axisAt(offcut,endX)<B.axis)
-	for _,x in {0,endX-.75,endX,endX+2,endX+2.25} do
+	assert(B.axisAt(offcut,0)<.15 and B.axisAt(offcut,endX)<=B.axisCeiling(offcut))
+	for _,x in {0,endX*.5+.25,endX-.75,endX,endX+2,endX+2.25} do
 		for j=0,N-1,2 do
 			for _,level in {0,5} do run(offcut,x,j,level,0) end
 		end

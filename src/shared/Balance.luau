@@ -3,7 +3,7 @@
 local B = {
 	length=1000, unit=3.6, total=3600, axis=7.8, radius=9, core=1.84, reach=29,
 	milestone=50, costs={100,580,1720,4110,7950}, power={1,1.20,1.44,1.72,2.06,2.45},
-	sides=36, pitch=math.pi/18, paintThickness=.038, tableTop=.16,
+	sides=36, pitch=math.pi/18, paintThickness=.038, tableTop=.03,
 }
 local N=B.sides
 local min,max,abs,sqrt=math.min,math.max,math.abs,math.sqrt
@@ -53,15 +53,78 @@ function B.radiusAt(t,x,j)
 	j=j%N
 	return max(0,min(B.blank(t,x,j),B.original(x,j)-buffer.readu16(t.depth,stride+2*j)/unit))
 end
--- Only the tail is supported by its fixed ferrule. A cut-off length
--- settles as one rigid piece, resting its lowest vertex on the desktop.
--- Recompute this derived state locally on load. Do not send or save it.
+-- Only the tail is supported by its fixed ferrule. Recompute the support
+-- lines locally on load, without adding anything to the save or the wire.
 local heights=setmetatable({},{__mode="k"})
 local down={}
 for j=N/2+1,N-1 do down[j]=-math.sin(j*B.pitch) end
 function B.axisAt(t,x)
 	local levels=heights[t]
-	return if levels and x>=t.front-.5 then levels[floor(x+.5)] or B.axis else B.axis
+	if not levels or x<t.front-.5 then return B.axis end
+	local tip=levels.tip
+	-- Interpolate the axis at the ray hit, not the nearest whole ring.
+	if tip and x<tip.last+.5 then
+		return tip.y+tip.slope*clamp(x-tip.first,0,tip.last-tip.first)
+	end
+	return levels[floor(x+.5)] or B.axis
+end
+function B.incline(t,x)
+	local levels=heights[t]
+	local tip=levels and levels.tip
+	if tip and x>=tip.first-.5 and x<tip.last+.5 then
+		return tip.slope,tip.first,tip.last
+	end
+	return 0,0,B.total
+end
+function B.axisCeiling(t)
+	local levels=heights[t]
+	local tip=levels and levels.tip
+	return if tip then max(B.axis,tip.y+tip.slope*(tip.last-tip.first)) else B.axis
+end
+
+-- A cone standing on its widest ring has no support under its centre of
+-- mass. Fit one straight axis against the lower profile. The upper hull of
+-- the required ring heights gives supporting pairs. Choose the pair that
+-- straddles the centroid of the remaining cross sections. Keep the original
+-- axial coordinates so cuts, grain, hit tests and the progress grid agree.
+local tipLimit=36 -- beyond the bevel and a full supporting length of shaft
+local function tipSupport(t)
+	local first,last=t.front,t.front
+	while last<=B.total and B.progress(t,last)<1 do
+		if last-first>tipLimit then return nil end
+		last+=1
+	end
+	if last>B.total or last-first<2 then return nil end
+	last-=1
+	local bottom,hull={},{}
+	local mass,moment,count=0,0,0
+	for x=first,last do
+		local h,area,prev=0,0,B.radiusAt(t,x,N-1)
+		for j=0,N-1 do
+			local r=B.radiusAt(t,x,j)
+			if down[j] then h=max(h,r*down[j]) end
+			area+=r*prev
+			prev=r
+		end
+		if x==first or x==last then area*=.5 end
+		mass+=area moment+=(x-first)*area
+		bottom[x]=B.tableTop+h
+		while count>=2 do
+			local a,b=hull[count-1],hull[count]
+			if (bottom[b]-bottom[a])*(x-b)>(bottom[x]-bottom[b])*(b-a) then break end
+			count-=1
+		end
+		count+=1 hull[count]=x
+	end
+	for i=2,count do
+		local a,b=hull[i-1],hull[i]
+		if (b-first)*mass>=moment then
+			local slope=(bottom[b]-bottom[a])/(b-a)
+			if slope<=0 then return nil end
+			return {first=first,last=last,y=bottom[a]-(a-first)*slope,slope=slope}
+		end
+	end
+	return nil
 end
 local function grounded(t,x)
 	-- A single intact bottom flat supports the whole connected component.
@@ -72,6 +135,13 @@ local function settle(t,lo,hi)
 	-- as an uncut flat supports the rest, even on a kilometre-long piece.
 	local x,stop=max(t.front,lo-1),min(B.total,hi+1)
 	local levels=heights[t]
+	if levels and lo<=t.front+tipLimit+1 then
+		local old=levels.tip
+		local tip=tipSupport(t)
+		if old then lo=min(lo,old.first) hi=max(hi,old.last) end
+		if tip then lo=min(lo,tip.first) hi=max(hi,tip.last) end
+		levels.tip=tip
+	end
 	while x>t.front and B.progress(t,x)<1 and not grounded(t,x) and B.progress(t,x-1)<1 do
 		x-=1
 	end

@@ -14,7 +14,7 @@ def verify(root):
     if root.tag != "roblox" or root.get("version") != "4":
         raise ValueError("Expected Roblox XML v4")
     expected = {path: (kind, source) for path, kind, source in sources()}
-    sizes = {"Harbour": 1024 * 512 * 4, "Oak": 768 * 768 * 4}
+    sizes = {"Oak": 768 * 768 * 4}
     textures = {"ReplicatedStorage/Pencil/" + name: size for name, size in sizes.items()}
     seen = set()
     lighting = root.find("Item[@class='Lighting']/Properties")
@@ -66,4 +66,4 @@ if __name__ == "__main__":
     parser.add_argument("place", type=Path, nargs="?", default=PROJECT / "Sharpen.rbxlx")
     place = parser.parse_args().place
     count = verify(ET.parse(place).getroot())
-    print(f"PASS {place.name}: {count} Luau sources, exact paths, no extra scripts or remotes, 2 embedded textures, realistic lighting and shadows.")
+    print(f"PASS {place.name}: {count} Luau sources, exact paths, no extra scripts or remotes, 1 embedded wood texture, realistic lighting and shadows.")

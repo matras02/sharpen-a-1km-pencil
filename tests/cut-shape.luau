@@ -75,15 +75,28 @@ local floorY=B.tableTop
 local previous=B.axis
 local function checkContact(state,start,finish)
 	local y=B.axisAt(state,start)
+	local slope=(B.axisAt(state,finish)-y)/(finish-start)
 	local lowest=math.huge
+	local near,far=math.huge,-math.huge
 	for x=start,finish do
-		assert(B.axisAt(state,x)==y,"a rigid piece must stay horizontal")
+		assert(math.abs(B.axisAt(state,x)-(y+(x-start)*slope))<1e-6,"the axis bent")
+		if x<finish then
+			local half=(B.axisAt(state,x)+B.axisAt(state,x+1))*.5
+			assert(math.abs(B.axisAt(state,x+.5)-half)<1e-6,"discontinuous fractional hit")
+		end
 		for j=0,B.sides-1 do
 			local p=B.contact(state,vector.create(x,j*B.pitch,0))
 			lowest=math.min(lowest,p.Y)
+			if p.Y-floorY<.00001 then
+				near=math.min(near,x)
+				far=math.max(far,x)
+			end
 		end
 	end
 	assert(math.abs(lowest-floorY)<.00001,"piece missed the table")
+	if start==state.front then
+		assert(near==start and far>=(start+finish)*.5,"point unsupported at one end")
+	end
 	return y
 end
 for n=1,130 do
@@ -108,6 +121,39 @@ for n=1,130 do
 end
 assert(B.axisAt(fallen,0)<B.axis)
 
+-- A break at the paint line leaves a nearly full-size cone. Its widest
+-- bottom flat used to hold the point seven studs above the writing desk.
+local cone=B.fresh()
+for n=1,130 do
+	local _,_,_,lo,hi=swipe(cone,21,28)
+	local gap=0
+	while gap<=30 and B.progress(cone,gap)<1 do gap+=1 end
+	if gap<=30 then
+		assert(gap>=21 and lo==0 and hi>=gap)
+		checkContact(cone,0,gap-1)
+		local y=B.axisAt(cone,0)
+		assert(y<B.tableTop+.11 and B.axisAt(cone,20)>7)
+		assert(B.axisAt(cone,30)==B.axis)
+		local copy=B.fresh()
+		buffer.copy(copy.depth,0,cone.depth)
+		B.prepare(copy)
+		for x=0,30,.25 do assert(B.axisAt(copy,x)==B.axisAt(cone,x)) end
+		print("Full cone after",n,"swipes, gap",gap,"tip Y",y,"base Y",B.axisAt(cone,gap-1))
+		break
+	end
+end
+assert(B.axisAt(cone,0)<B.axis)
+-- If the tip is subdivided, the remainder must lose its former incline.
+for _=1,70 do
+	swipe(cone,5,11)
+	if B.progress(cone,6)==1 then break end
+end
+assert(B.axisAt(cone,15)==B.axis and B.incline(cone,15)==0)
+local copy=B.fresh()
+buffer.copy(copy.depth,0,cone.depth)
+B.prepare(copy)
+for x=0,30,.25 do assert(B.axisAt(copy,x)==B.axisAt(cone,x)) end
+
 -- A long detached piece can bridge multiple mesh tiles. Its bottom
 -- must match after reload, without shifting unrelated sections.
 local long=B.fresh()
@@ -121,7 +167,7 @@ B.prepare(long)
 checkContact(long,0,13)
 checkContact(long,15,81)
 assert(B.axisAt(long,82.99)==B.axis)
-assert(B.axisAt(long,23.99)==B.axisAt(long,24.01))
+assert(math.abs(B.axisAt(long,23.99)-B.axisAt(long,24.01))<1e-6)
 buffer.fill(long.depth,0,0)
 B.prepare(long)
 assert(B.axisAt(long,24)==B.axis and B.axisAt(long,0)==B.axis and long.front==0)

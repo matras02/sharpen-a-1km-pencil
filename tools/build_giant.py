@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 
 PROJECT = Path(__file__).resolve().parents[1]
 SOURCES = {
-    "ReplicatedStorage/Pencil": ("shared", ["Desk", "Craft", "Balance", "Economy", "Fittings"]),
+    "ReplicatedStorage/Pencil": ("shared", ["Desk", "Craft", "Balance", "Economy", "Valley", "Grove", "Pine"]),
     "StarterPlayer/StarterPlayerScripts/PencilClient": (
         "client", ["Plane", "Sole", "Mesh", "Pencil", "Finish", "Hud", "Shavings", "Counters", "Market", "Materials", "Play.client"]
     ),
@@ -88,7 +88,7 @@ def build():
         prop(item(path, kind), "ProtectedString", "Source", source)
     # Package local originals in bounded chunks for EditableImage. No asset
     # uploads, network downloads or third-party texture dependencies at runtime.
-    for name, dimensions in [("Harbour", "1024:512"), ("Oak", "768:768")]:
+    for name, dimensions in [("Oak", "768:768")]:
         original = PROJECT / "art" / "sunroom" / (name + ".png")
         pixels = subprocess.check_output([
             "ffmpeg", "-v", "error", "-i", str(original), "-vf", "scale=" + dimensions + ":flags=lanczos",

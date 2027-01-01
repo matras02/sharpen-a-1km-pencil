@@ -52,14 +52,6 @@ return function(B)
 		end
 		return false
 	end
-	-- Fittings and millwork repeat every 180 studs. Reserve their footprints
-	-- even before the client streams that bay in.
-	local objects={
-		{-6.6,-40.85,3.55,2.1},{1.6,-37.95,4.95,1.65},
-		{-5.65,-31.97,4.4,4.4},{11,-36.4,5.6,5.6},{30.4,-34.6,10.8,7.4},
-		{47.45,-37.4,2.9,2.9},{53.67,-36.27,3.3,3.3},
-		{101,-43.7,30.5,6.1},{45,43.7,30.5,6.1},
-	}
 	function E.inside(p,x,z)
 		return math.abs(p.x-x)<6.65 and math.abs(p.z-z)<4.4
 	end
@@ -71,13 +63,6 @@ return function(B)
 		local other=stations[if key=="Sell" then "Shop" else "Sell"]
 		if other and math.abs(x-other.x)<10.3 and math.abs(z-other.z)<5.9 then return false,"Здесь другой прилавок" end
 		if overlaps(t,x,z) then return false,"Здесь карандаш" end
-		for i=math.max(0,math.floor(x/180)-1),math.min(19,math.floor(x/180)+1) do
-			for _,obj in ipairs(objects) do
-				if math.abs(x-180*i-obj[1])<obj[3]+5 and math.abs(z-obj[2])<obj[4]+2.8 then
-					return false,"Место занято"
-				end
-			end
-		end
 		for _,p in ipairs(piles or {}) do
 			if E.inside(p,x,z) then return false,"Здесь лежит стружка" end
 		end
