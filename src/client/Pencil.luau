@@ -61,7 +61,7 @@ local function surface(image,editable)
 	part.Reflectance=0
 	if image then part.TextureContent=Content.fromObject(image) end
 	-- Distinct UV islands per material, shared positions at every boundary.
-	local uvs,kind,radii={},{},{}
+	local uvs,kind,radii,offsets={},{},{},{}
 	-- Grain is cut from the solid. Project the same timber coordinate
 	-- across both sides of a groove instead of compressing an entire strip
 	-- of the atlas towards a disappearing radius.
@@ -184,7 +184,7 @@ local function surface(image,editable)
 			-- A cut exposes cedar immediately below the thin coating.
 			-- Uncut edges instead meet on the factory bevel.
 			if lacquer and (loss[u.i]>0 or loss[o.i]>0) then
-				d1=math.min(d1,.038) d2=math.min(d2,.038)
+				d1=math.min(d1,B.paintThickness) d2=math.min(d2,B.paintThickness)
 			end
 			local t=math.clamp(d1/(d1-d2),.001,.999)
 			em:SetPosition(id,em:GetPosition(u.id):Lerp(em:GetPosition(o.id),t))
@@ -225,52 +225,73 @@ local function surface(image,editable)
 		end
 		return farUVs[index]
 	end
-	local function profileGrid()
-		for q=0,4 do
-			for j=0,N-1 do
-				local i=q*N+j
-				farV[i]=em:AddVertex(V())
-				if q>0 then
-					local h=q*N+(j+1)%N
-					farF[i]={em:AddTriangle(farV[i-N],farV[i],farV[h-N]),
-						em:AddTriangle(farV[i],farV[i-N],farV[h-N])}
-				end
-			end
+	-- The coarse mesh also breaks at cut faces. Otherwise its six-stud
+	-- stride could connect a fallen fragment back up to the main body.
+	-- Share a band pool across visits. Four bands suffice on intact stock.
+	local endFace
+	local used=0
+	local function profileBand(t,x0,x1,k)
+		used+=1
+		local first=used*N
+		local ax=k*L
+		local p0=V(ax+x0-slot.origin,B.axisAt(t,ax+x0)-B.axis,0)-center
+		local p1=V(ax+x1-slot.origin,B.axisAt(t,ax+x1)-B.axis,0)-center
+		local mid=ax+math.floor((x0+x1)*.5)
+		for j=0,N-1 do
+			local i=first+j
+			if not farV[i] then farV[i]={em:AddVertex(V()),em:AddVertex(V())} end
+			em:SetPosition(farV[i][1],p0+normal[j]*B.radiusAt(t,ax+x0,j))
+			em:SetPosition(farV[i][2],p1+normal[j]*B.radiusAt(t,ax+x1,j))
 		end
-		for i,pair in pairs(farF) do
-			local h=i-i%N+(i+1)%N
-			em:SetFaceVertices(pair[1],{farV[i-N],farV[i],farV[h]})
-			em:SetFaceVertices(pair[2],{farV[i-N],farV[h],farV[h-N]})
+		for j=0,N-1 do
+			local i=first+j
+			if not farF[i] then
+				local a,b=table.unpack(farV[i])
+				local d,c=table.unpack(farV[first+(j+1)%N])
+				farF[i]={em:AddTriangle(a,b,c),em:AddTriangle(a,c,d)}
+			end
+			local r=B.radiusAt(t,mid,j)
+			local mat=if r<=B.core+.015 then 3 elseif r<B.original(30,j)-.018 then 2 else 1
+			local key=(x0*(L+1)+x1)*4+mat
+			if farKind[i]~=key then
+				farKind[i]=key
+				local f,g=table.unpack(farF[i])
+				local a,b,c,d=farUV(x0,j,mat),farUV(x1,j,mat),farUV(x1,j+1,mat),farUV(x0,j+1,mat)
+				em:SetFaceUVs(f,{a,b,c}) em:SetFaceUVs(g,{a,c,d})
+				local col=colors[mat]
+				em:SetFaceColors(f,{col,col,col}) em:SetFaceColors(g,{col,col,col})
+			end
 		end
 	end
 	function slot:profile(t,k)
 		if not k and not self.proxy then return end
 		self.proxy=k
-		if not farV[0] then profileGrid() end
-		if not k then
-			for _,v in pairs(farV) do em:SetPosition(v,V()) end
-			return
+		-- Keep both sawn ends visible even at lower detail.
+		for x=-1,L-1 do
+			local ax=if k then k*L+x else -1
+			local a=k and x>=0 and B.progress(t,ax)<1
+			local b=k and (x>=0 or k==0) and B.progress(t,ax+1)<1
+			local edge=if a then ax else ax+1
+			endFace(x+L+1,edge-self.origin,if a==b then nil elseif a then 1 else -1,t,edge)
 		end
-		for q=0,4 do
-			local x=q*6
-			local ax=k*L+x
-			for j=0,N-1 do
-				local i=q*N+j
-				local r=B.radiusAt(t,ax,j)
-				em:SetPosition(farV[i],V(ax-self.origin,0,0)+normal[j]*r-center)
-				if q>0 then
-					local mid=B.radiusAt(t,ax-3,j)
-					local mat=if mid<=B.core+.015 then 3 elseif mid<B.original(30,j)-.018 then 2 else 1
-					if farKind[i]~=mat then
-						farKind[i]=mat
-						local f,g=table.unpack(farF[i])
-						local a,b,c,d=farUV(x-6,j,mat),farUV(x,j,mat),farUV(x,j+1,mat),farUV(x-6,j+1,mat)
-						em:SetFaceUVs(f,{a,b,c}) em:SetFaceUVs(g,{a,c,d})
-						local col=colors[mat]
-						em:SetFaceColors(f,{col,col,col}) em:SetFaceColors(g,{col,col,col})
-					end
+		local previous=used
+		used=0
+		if k then
+			local start=nil
+			for x=0,L do
+				local ax=k*L+x
+				if B.progress(t,ax)==1 then
+					start=nil
+				elseif not start then
+					start=x
+				elseif x-start==6 or x==L or B.progress(t,ax+1)==1 then
+					profileBand(t,start,x,k)
+					start=x
 				end
 			end
+		end
+		for i=(used+1)*N,(previous+1)*N-1 do
+			em:SetPosition(farV[i][1],V()) em:SetPosition(farV[i][2],V())
 		end
 	end
 	-- A missing ring is empty space, not a vertex at radius zero.
@@ -304,7 +325,7 @@ local function surface(image,editable)
 		end
 		return cap
 	end
-	local function endFace(key,x,sign)
+	endFace=function(key,x,sign,t,ax)
 		local cap=caps[key]
 		if cap and cap.sign~=sign then
 			for _,id in pairs(cap.verts) do em:SetPosition(id,V()) end
@@ -315,10 +336,11 @@ local function surface(image,editable)
 			cap=table.remove(spare[sign]) or makeCap(sign)
 			caps[key]=cap
 		end
-		local p=V(x,0,0)-center
+		local offset=if t then B.axisAt(t,ax)-B.axis else offsets[x]
+		local p=V(x,offset,0)-center
 		em:SetPosition(cap.verts[2*N],p)
 		for j=0,2*N-1 do
-			local r=radii[x*N+j%N]
+			local r=if t then B.radiusAt(t,ax,j%N) else radii[x*N+j%N]
 			if j<N then r=math.min(r,B.core) end
 			local d=normal[j%N]*r
 			em:SetPosition(cap.verts[j],p+d)
@@ -336,22 +358,25 @@ local function surface(image,editable)
 		end
 		for x=lo,hi do
 			local ax=origin+x
+			local offset=B.axisAt(t,ax)-B.axis
+			local moved=offsets[x]~=offset
+			offsets[x]=offset
 			for j=0,N-1 do
 				local i=x*N+j
 				local r=B.radiusAt(t,ax,j)
 				local full=B.original(30,j)
 				loss[i]=B.blank(t,ax,j)-r
-				local coating=.038-loss[i]
+				local coating=B.paintThickness-loss[i]
 				local sharp=B.cone(ax-t.front,j)-full
 				margin[i]=if loss[i]==0 then sharp else math.min(sharp,coating)
-				if radii[i]~=r then
+				if moved or radii[i]~=r then
 					radii[i]=r
 					for k=2,3 do
 						local key=(k*(L+1)+x)*(N+1)+j
 						if uvs[key] then em:SetUV(uvs[key],coord(x,j,k)) end
 						if j==0 and uvs[key+N] then em:SetUV(uvs[key+N],coord(x,0,k)) end
 					end
-					em:SetPosition(ids[i+1],V(x,0,0)+normal[j]*r-center)
+					em:SetPosition(ids[i+1],V(x,offset,0)+normal[j]*r-center)
 				end
 			end
 		end
@@ -441,7 +466,7 @@ return function(parent,image)
 			end
 			p.CanCollide=r>.05
 			p.Size=V(3,math.max(.02,2*r),math.max(.02,2*r))
-			p.CFrame=F(x,B.axis,0)
+			p.CFrame=F(x,B.axisAt(t,x-.5),0)
 		end
 	end
 	-- The detail grid is bounded. Keep a second lower-density ring for
@@ -493,7 +518,7 @@ return function(parent,image)
 			local x=math.floor((middle-1)*L/60)*60+34+math.floor((i-1)/2)*60
 			local show=x+11<B.total and x-11>=t.front+22
 			if show then
-				for q=x-11,x+11 do if B.progress(t,q)>0 then show=false break end end
+				for q=x-11,x+11 do if B.progress(t,q)>0 or B.axisAt(t,q)~=B.axis then show=false break end end
 			end
 			if show then
 				local a=if i%2==1 then -math.pi/6 else -5*math.pi/6
@@ -516,7 +541,7 @@ return function(parent,image)
 		end
 		if not hit then return end
 		local x=math.clamp(hit.X,0,B.total)
-		local theta=math.atan2(hit.Y-B.axis,hit.Z)
+		local theta=math.atan2(hit.Y-B.axisAt(initial,x),hit.Z)
 		local p=P(x,theta)
 		if B.progress(initial,math.round(x))>=1 then return end
 		local radial=V(0,math.sin(theta),math.cos(theta))

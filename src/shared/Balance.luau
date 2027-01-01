@@ -3,7 +3,7 @@
 local B = {
 	length=1000, unit=3.6, total=3600, axis=7.8, radius=9, core=1.84, reach=29,
 	milestone=50, costs={100,580,1720,4110,7950}, power={1,1.20,1.44,1.72,2.06,2.45},
-	sides=36, pitch=math.pi/18,
+	sides=36, pitch=math.pi/18, paintThickness=.038, tableTop=.16,
 }
 local N=B.sides
 local min,max,abs,sqrt=math.min,math.max,math.abs,math.sqrt
@@ -42,8 +42,8 @@ function B.progress(t,x)
 end
 -- Only a continuous run of spent slices at the nose advances the
 -- point. A separate through-cut in the body leaves two sawn faces.
-function B.prepare(t)
-	local x=t.front or 0
+local function advance(t)
+	local x=t.front
 	while x<=B.total and B.progress(t,x)>=1 do x+=1 end
 	t.front=x
 end
@@ -53,6 +53,65 @@ function B.radiusAt(t,x,j)
 	j=j%N
 	return max(0,min(B.blank(t,x,j),B.original(x,j)-buffer.readu16(t.depth,stride+2*j)/unit))
 end
+-- Only the tail is supported by its fixed ferrule. A cut-off length
+-- settles as one rigid piece, resting its lowest vertex on the desktop.
+-- Recompute this derived state locally on load. Do not send or save it.
+local heights=setmetatable({},{__mode="k"})
+local down={}
+for j=N/2+1,N-1 do down[j]=-math.sin(j*B.pitch) end
+function B.axisAt(t,x)
+	local levels=heights[t]
+	return if levels and x>=t.front-.5 then levels[floor(x+.5)] or B.axis else B.axis
+end
+local function grounded(t,x)
+	-- A single intact bottom flat supports the whole connected component.
+	return x==B.total or B.radiusAt(t,x,N*3/4)>=B.axis-B.tableTop
+end
+local function settle(t,lo,hi)
+	-- Include both new ends after a through-cut. Stop searching as soon
+	-- as an uncut flat supports the rest, even on a kilometre-long piece.
+	local x,stop=max(t.front,lo-1),min(B.total,hi+1)
+	local levels=heights[t]
+	while x>t.front and B.progress(t,x)<1 and not grounded(t,x) and B.progress(t,x-1)<1 do
+		x-=1
+	end
+	while x<=stop do
+		if B.progress(t,x)==1 then
+			if levels then levels[x]=nil end
+			x+=1
+			continue
+		end
+		local first,y=x,B.tableTop
+		while x<=B.total and B.progress(t,x)<1 do
+			if grounded(t,x) or y>=B.axis then
+				y=B.axis
+				while x<=stop and B.progress(t,x)<1 do x+=1 end
+				break
+			end
+			for j=N/2+1,N-1 do
+				y=max(y,B.tableTop+B.radiusAt(t,x,j)*down[j])
+			end
+			x+=1
+		end
+		if y<B.axis then
+			if not levels then levels={} heights[t]=levels end
+			for i=first,x-1 do
+				if levels[i]~=y then
+					levels[i]=y
+					lo=min(lo,i) hi=max(hi,i)
+				end
+			end
+		end
+	end
+	return lo,hi
+end
+function B.prepare(t)
+	t.front=0
+	advance(t)
+	heights[t]={}
+	settle(t,t.front,B.total)
+end
+
 function B.sample(t,x,a)
 	local i=floor(x)
 	local u=x-i
@@ -65,7 +124,7 @@ function B.sample(t,x,a)
 end
 function B.contact(t,p)
 	local r=B.sample(t,p.X,p.Y)
-	return V(p.X,B.axis+math.sin(p.Y)*r,math.cos(p.Y)*r)
+	return V(p.X,B.axisAt(t,p.X)+math.sin(p.Y)*r,math.cos(p.Y)*r)
 end
 local function wrap(a)
 	return (a+math.pi)%tau-math.pi
@@ -86,7 +145,8 @@ local function work(radius)
 end
 function B.stroke(t,path,level,scale)
 	local d=t.depth
-	local w,g,steps=0,0,0
+	local w,g,steps,paint=0,0,0,0
+	local severed=false
 	local lo,hi=B.total+1,-1
 	local strength=.064*B.power[level+1]*scale
 	for n=2,#path do
@@ -135,7 +195,11 @@ function B.stroke(t,path,level,scale)
 					local new=min(ceil(unit*r),floor((r-now+amount)*unit+.5))
 					buffer.writeu16(d,addr,new)
 					local after=max(0,r-new/unit)
-					w+=max(0,now-max(after,B.core))
+					-- Match the .038-stud coating rendered on the six flats.
+					-- The conical blank has no paint, even after the tip moves.
+					local layer=if limit==stock[j] then stock[j]-B.paintThickness else limit
+					paint+=max(0,now-max(after,layer))
+					w+=max(0,min(now,layer)-max(after,B.core))
 					g+=max(0,min(now,B.core)-after)
 					lo=min(lo,x) hi=max(hi,x)
 					-- The advancing bevel cannot grant progress or shavings.
@@ -143,6 +207,7 @@ function B.stroke(t,path,level,scale)
 				end
 				if high~=old then
 					buffer.writeu16(d,row+2*N,high)
+					if high==65535 then severed=true end
 					steps+=(high-old)*(if x==0 or x==B.total then .5 else 1)
 				end
 			end
@@ -165,13 +230,15 @@ function B.stroke(t,path,level,scale)
 	end
 	if hi>=0 and t.front<=B.total and B.progress(t,t.front)==1 then
 		local previous=t.front
-		B.prepare(t)
+		advance(t)
 		lo=min(lo,previous)
 		hi=min(B.total,max(hi,t.front+26))
 	end
+	if severed and not heights[t] then heights[t]={} end
+	if hi>=0 and heights[t] then lo,hi=settle(t,lo,hi) end
 	local gain=steps/(65535*B.unit)
 	t.meters=min(B.length,t.meters+gain)
 	if t.meters>B.length-.000001 then t.meters=B.length end
-	return gain,w,g,if hi>=0 then lo else nil,if hi>=0 then hi else nil
+	return gain,w,g,if hi>=0 then lo else nil,if hi>=0 then hi else nil,paint
 end
 return B

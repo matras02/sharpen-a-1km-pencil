@@ -2,8 +2,9 @@
 -- only airborne debris is stepped. No contacts or physics replication.
 local Mesh=require(script.Parent.Mesh)
 local V,F,R=Vector3.new,CFrame.new,CFrame.Angles
-local function curl()
-	local data={v={},f={},c={0xAE7540,0xDDB587,0xF4D6A9,0x255548}}
+local function curl(paint)
+	local data={v={},f={},c=if paint then {0x162B22,0x31795E,0x68A183,0x214937}
+		else {0xAE7540,0xDDB587,0xF4D6A9,0xE2B284}}
 	for i=0,15 do
 		local t=i*.53
 		local radius=.11+.34*i/15
@@ -19,72 +20,96 @@ local function curl()
 			end
 		end
 	end
-	return Mesh.build(data,"Wood curl",true)
+	return Mesh.build(data,"Wood curl")
 end
 
 return function(parent)
-	local proto,em=curl()
-	local api={mesh=em}
+	local api={meshes={}}
 	local folder=Instance.new("Folder")
-	folder.Name="Shavings"
-	folder.Parent=parent
-	local pool={}
-	local rng=Random.new()
-	local function range(a,b) return rng:NextNumber(a,b) end
-	for i=1,48 do
-		local p
-		if i<=32 then
-			p=proto:Clone()
-			p.Size=proto.Size*range(.7,1.21)
-		else
-			p=Instance.new("WedgePart")
-			p.Color=if i%3==0 then Color3.fromHex("41394B") else Color3.fromHex("201F2D")
-			p.Size=V(range(.25,.55),range(.23,.58),range(.55,1.03))
-			p.Anchored=true p.CanCollide=false p.CanTouch=false p.CanQuery=false
-		end
-		p.CastShadow=false
-		pool[i]={p=p,size=p.Size}
+	folder.Name="Shavings" folder.Parent=parent
+	local proto={}
+	for _,key in {"Wood","Paint"} do
+		proto[key],api.meshes[key]=curl(key=="Paint")
+		proto[key].Name=key
+		proto[key].CastShadow=false
 	end
-	proto:Destroy()
-	local w,g=0,0
-	function api:burst(pose,black)
-		for _=1,2 do
-			local i
-			if black then g=g%16+1 i=32+g else w=w%32+1 i=w end
-			local d=pool[i]
-			d.pos=pose*V(-.6,.6,range(-1.3,1.3))
-			d.velocity=pose:VectorToWorldSpace(V(range(-11,-3),range(6,14),range(-1,5)))
-			d.rot=R(range(0,6),range(0,6),range(0,6))
-			d.spin=range(3,10)
-			d.time=0
-			d.p.Size=d.size
-			d.p.CFrame=F(d.pos)*d.rot
-			d.p.Parent=folder
-		end
+	for _,key in {"Graphite","Gold"} do
+		local p=Instance.new("WedgePart")
+		p.Name=key p.Size=V(.38,.31,.8)
+		p.Color=if key=="Gold" then Color3.fromHex("FFBE32") else Color3.new(0,0,0)
+		p.Material=if key=="Gold" then Enum.Material.Metal else Enum.Material.SmoothPlastic
+		p.Anchored=true p.CanCollide=false p.CanTouch=false p.CanQuery=false p.CastShadow=false
+		proto[key]=p
 	end
-	function api:step(dt,root)
-		for _,d in ipairs(pool) do
-			if not d.time then continue end
-			d.time+=dt
-			d.rot*=R(dt*d.spin,dt*4,dt)
-			if d.time<.79 then
-				d.velocity-=V(0,39*dt,0)
-				d.pos+=d.velocity*dt
-				if d.pos.Y<.44 then
-					d.pos=V(d.pos.X,.44,d.pos.Z)
-					d.velocity=V(d.velocity.X*.52,math.abs(d.velocity.Y)*.23,d.velocity.Z*.55)
-				end
-				d.start=d.pos
-			else
-				local u=math.min(1,(d.time-.79)/.45)
-				if u==1 or not d.start then
-					d.p.Parent=nil d.time=nil d.start=nil
-					continue
-				end
-				d.pos=d.start:Lerp(root,u*u)+V(0,math.sin(u*math.pi)*2,0)
-				d.p.Size=d.size*(1-u*.86)
+	local piles={}
+	local names={Wood="Дерево",Graphite="Графит",Paint="Краска",Gold="Золото"}
+	local function heap(key,i)
+		local m=Instance.new("Model")
+		m.Name="Pile "..key
+		local rng=Random.new(i*91)
+		for j=1,10 do
+			local p=proto[key]:Clone()
+			local angle=j*2.39
+			local r=math.sqrt(j/10)*1.17
+			p.Size*=rng:NextNumber(.74,1.22)
+			p.CFrame=F(math.cos(angle)*r,.34+.53*(1-r/1.2),math.sin(angle)*r)
+				*R(rng:NextNumber(-.75,.75),angle,rng:NextNumber(-.52,.52))
+			p.Parent=m
+		end
+		local tag=Instance.new("BillboardGui")
+		tag.Adornee=m:FindFirstChildWhichIsA("BasePart")
+		tag.Size=UDim2.fromOffset(103,23)
+		tag.StudsOffsetWorldSpace=V(0,.95,0)
+		tag.MaxDistance=30 tag.Parent=m
+		local label=Instance.new("TextLabel")
+		label.BackgroundColor3=Color3.fromHex("18221F") label.BackgroundTransparency=.22
+		label.BorderSizePixel=0 label.TextSize=13 label.Font=Enum.Font.GothamMedium
+		label.TextColor3=Color3.fromHex("FFE2AA") label.Size=UDim2.fromScale(1,1) label.Parent=tag
+		m.WorldPivot=F()
+		return {key=key,model=m,label=label}
+	end
+	function api:piles(list)
+		for i,p in ipairs(list) do
+			local node=piles[i]
+			if node and node.key~=p.key then node.model:Destroy() node=nil end
+			if not node then node=heap(p.key,i) piles[i]=node end
+			node.label.Text=names[p.key].."  ×"..p.counts[p.key]
+			if node.x~=p.x or node.z~=p.z then
+				node.x,node.z=p.x,p.z
+				node.model:PivotTo(F(p.x,if math.abs(p.z-21)<3 then .17 else .05,p.z))
 			end
-			d.p.CFrame=F(d.pos)*d.rot
+			node.model.Parent=folder
+		end
+		for i=#piles,#list+1,-1 do piles[i].model:Destroy() piles[i]=nil end
+	end
+	local pool,index={},{}
+	local rng=Random.new()
+	for k,p in pairs(proto) do
+		local a={}
+		for i=1,if k=="Gold" then 3 else 14 do a[i]={p=p:Clone()} end
+		pool[k]=a index[k]=0
+	end
+	function api:burst(pose,key,target)
+		for _=1,2 do
+			index[key]=index[key]%#pool[key]+1
+			local d=pool[key][index[key]]
+			local start=pose*V(-.5,.4,rng:NextNumber(-.55,.55))
+			local dest=target or V(start.X,.32,if start.Z<0 then -12.5 else 12.5)
+			d.start=start d.goal=dest+V(rng:NextNumber(-.74,.74),0,rng:NextNumber(-.64,.64))
+			d.spin=rng:NextNumber(4,12)
+			d.time=0 d.p.CFrame=F(start) d.p.Parent=folder
+		end
+	end
+	function api:step(dt)
+		for _,a in pairs(pool) do
+			for _,d in ipairs(a) do
+				if not d.time then continue end
+				d.time+=dt
+				local u=d.time/.64
+				if u>=1 then d.p.Parent=nil d.time=nil continue end
+				local pos=d.start:Lerp(d.goal,u)+V(0,(6+d.start.Y)*u*(1-u),0)
+				d.p.CFrame=F(pos)*R(d.spin*u,u*5,u*4)
+			end
 		end
 	end
 	return api

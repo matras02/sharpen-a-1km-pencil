@@ -33,7 +33,7 @@ return function(B)
 	end
 	local previous,current={},{}
 	local src,dst=table.create(8),table.create(8)
-	local heel,toe,half,best
+	local heel,toe,half,best,peak,support
 	local cachedState,cachedFrame,cachedLevel,placed,raise
 	local api={}
 	local function triangle(a,b,c)
@@ -47,7 +47,9 @@ return function(B)
 		n=clip(dst,src,n,true,1,toe)
 		n=clip(src,dst,n,false,-1,half)
 		n=clip(dst,src,n,false,1,half)
-		for i=1,n do best=max(best,src[i].Y) end
+		for i=1,n do
+			if src[i].Y>best then peak=src[i] best=peak.Y end
+		end
 	end
 	local function band(a,b)
 		for j=0,N-1 do
@@ -67,7 +69,7 @@ return function(B)
 	-- when the local normal diverges from the full footprint.
 	local function stabilize(state,frame)
 		local p=frame.Position
-		local radial=V(0,p.Y-B.axis,p.Z)
+		local radial=V(0,p.Y-B.axisAt(state,p.X),p.Z)
 		local r=vector.magnitude(radial)
 		if r<.001 then
 			local v=frame.UpVector
@@ -99,11 +101,11 @@ return function(B)
 	end
 	function api:resolve(state,frame,level)
 		if cachedState==state and cachedFrame==frame and cachedLevel==level then
-			return placed,raise
+			return placed,raise,support
 		end
 		local scale=1+.018*math.clamp(level or 0,0,5)
 		heel,toe,half=-2.94*scale-.002,2.73*scale+.002,1.0125*scale+.002
-		best=0
+		best,peak=0,nil
 		local pose=stabilize(state,frame)
 		local p=pose.Position
 		local right,up,back=pose.RightVector,pose.UpVector,-pose.LookVector
@@ -111,7 +113,9 @@ return function(B)
 		-- cylinder's support plane. This also covers inclined and banked poses.
 		local q=unit(V(0,up.Y,up.Z))
 		local toAxis=V(0,B.axis-p.Y,-p.Z)
-		local height=(B.radius+dot(q,toAxis)-min(heel*dot(q,right),toe*dot(q,right))
+		-- A nearby offcut can be lower than the shaft by up to one radius.
+		local drop=max(0,-q.Y)*(B.axis-B.tableTop)
+		local height=(B.radius+drop+dot(q,toAxis)-min(heel*dot(q,right),toe*dot(q,right))
 			+half*abs(dot(q,back)))/dot(q,up)
 		local shift=max(0,height)*up.X
 		local lo=p.X+min(heel*right.X,toe*right.X)-half*abs(back.X)+min(0,shift)
@@ -121,6 +125,7 @@ return function(B)
 		-- Work relative to the hit to keep sub-millistud accuracy at 1 km.
 		local base=V(dot(toAxis,right),dot(toAxis,up),dot(toAxis,back))
 		local along=V(right.X,up.X,back.X)
+		local vertical=V(right.Y,up.Y,back.Y)
 		for j=0,N-1 do
 			local d=directions[j]
 			projected[j]=V(dot(d,right),dot(d,up),dot(d,back))
@@ -128,7 +133,7 @@ return function(B)
 		local live=false
 		local centre
 		for x=first,last do
-			local c=base+along*(x-p.X)
+			local c=base+along*(x-p.X)+vertical*(B.axisAt(state,x)-B.axis)
 			if B.progress(state,x)<1 then
 				for j=0,N-1 do
 					current[j]=c+projected[j]*B.radiusAt(state,x,j)
@@ -162,8 +167,10 @@ return function(B)
 		-- margin for the render transform and shared material boundaries.
 		raise=best+.022*scale+.003
 		placed=pose+up*raise
+		-- World-space point on the lip that keeps the blade off the floor.
+		support=if peak then p+right*peak.X+up*peak.Y+back*peak.Z else nil
 		cachedState,cachedFrame,cachedLevel=state,frame,level
-		return placed,raise
+		return placed,raise,support
 	end
 	return api
 end

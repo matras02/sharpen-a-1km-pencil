@@ -62,7 +62,7 @@ local function ceiling(t,pose,scale)
 	-- A 40-stud window, deliberately much larger than the solver's search.
 	local previous,row=nil,{}
 	local function ring(x,radius)
-		local centre=V(x,B.axis,0)
+		local centre=V(x,B.axisAt(t,x),0)
 		for j=0,N-1 do
 			local a=j*B.pitch
 			local r=if x>B.total then radius or B.original(B.total,j) else B.radiusAt(t,x,j)
@@ -98,13 +98,18 @@ local tested,lowest,maxLift=0,math.huge,0
 local function run(t,x,j,level,bank)
 	local angle=B.pitch*j
 	local radial=V(0,math.sin(angle),math.cos(angle))
-	local p=V(x,B.axis,0)+radial*B.sample(t,x,angle)
+	local p=V(x,B.axisAt(t,x),0)+radial*B.sample(t,x,angle)
 	local axis=V(1,0,0)
 	local slope=(B.sample(t,min(B.total,x+.5),angle)-B.sample(t,max(0,x-.5),angle))
 	local up=unit(radial-slope*axis+cross(axis,radial)*bank)
 	local raw=matrix(p,unit(axis-dot(axis,up)*up),up)
-	local pose,lift=sole:resolve(t,raw,level)
-	assert(sole:resolve(t,raw,level)==pose)
+	local pose,lift,peak=sole:resolve(t,raw,level)
+	local again,rise,cached=sole:resolve(t,raw,level)
+	assert(again==pose and rise==lift and peak==cached)
+	if lift>.45 then
+		assert(peak and abs(dot(peak-pose.Position,pose.UpVector)+.022*(1+.018*level)+.003)<.001,
+			"hint must point to the true supporting lip")
+	end
 	-- Conservatively use the lowest point of the inclined blade everywhere.
 	local scale=1+.018*level
 	local gap=-ceiling(t,pose,scale)-.021*scale
@@ -131,6 +136,20 @@ for _,x in {8,8.1,10,12.95,13,16,24,29} do
 	for _,j in {0,3,9,19,35.8} do
 		run(worn,x,j,0,0)
 		run(worn,x,j,5,0)
+	end
+end
+
+-- A detached, narrow graphite point sits on the desk. A tilted plane
+-- reaching across its gap must still clear the *higher* adjacent piece.
+for _,endX in {4,9,16} do
+	local offcut=B.fresh()
+	buffer.writeu16(offcut.depth,2*((endX+1)*(N+1)+N),65535)
+	B.prepare(offcut)
+	assert(B.axisAt(offcut,endX)<B.axis)
+	for _,x in {0,endX-.75,endX,endX+2,endX+2.25} do
+		for j=0,N-1,2 do
+			for _,level in {0,5} do run(offcut,x,j,level,0) end
+		end
 	end
 end
 

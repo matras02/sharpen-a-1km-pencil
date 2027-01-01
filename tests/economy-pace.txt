@@ -1,0 +1,16 @@
+1 km. 10-stud alternating sweeps at 3/s per player. Ideal parallelism.
+Cutting time only. Full collection. 50 m bonuses excluded in both economies.
+level=0  length=1000 m  swipes=46348  bag sales=54
+  players=1  hours=4.2915  minutes=257.49
+  players=4  hours=1.0729  minutes=64.37
+  players=8  hours=0.5364  minutes=32.19
+  old=83127  expected sales=83127.02  delta=-0.001%  seeded sales=82397
+  seeded units: wood=14453  paint=0  graphite=16356  gold=28
+level=5  length=1000 m  swipes=19400  bag sales=14
+  players=1  hours=1.7963  minutes=107.78
+  players=4  hours=0.4491  minutes=26.94
+  players=8  hours=0.2245  minutes=13.47
+  old=83333  expected sales=83329.85  delta=-0.005%  seeded sales=82651
+  seeded units: wood=14223  paint=0  graphite=16477  gold=28
+1,000 identical painted-stock first passes: old=3976  expected sales=3974.81
+PASS: completion, sale totals, material mix and expected sale parity

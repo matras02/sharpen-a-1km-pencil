@@ -67,4 +67,62 @@ for i=1,50 do
 end
 assert(B.progress(body,40)==1 and body.front==0 and B.radiusAt(body,0,3)==.105)
 assert(B.radiusAt(body,31,3)==B.original(31,3))
-print("PASS: bevel, monotonic radii, planar floor, cross-cut, dirty bounds")
+-- A through-cut right behind the lead used to leave the nose floating.
+-- Check an actual cut, then independently reconstruct the resting height
+-- using every bottom vertex of the surviving piece.
+local fallen=B.fresh()
+local floorY=B.tableTop
+local previous=B.axis
+local function checkContact(state,start,finish)
+	local y=B.axisAt(state,start)
+	local lowest=math.huge
+	for x=start,finish do
+		assert(B.axisAt(state,x)==y,"a rigid piece must stay horizontal")
+		for j=0,B.sides-1 do
+			local p=B.contact(state,vector.create(x,j*B.pitch,0))
+			lowest=math.min(lowest,p.Y)
+		end
+	end
+	assert(math.abs(lowest-floorY)<.00001,"piece missed the table")
+	return y
+end
+for n=1,130 do
+	local _,_,_,lo,hi=swipe(fallen,6,14)
+	local y=B.axisAt(fallen,0)
+	if y~=previous then
+		assert(lo==0 and hi>=6 and y<previous,"moved vertex outside dirty range")
+		local last=0
+		while B.progress(fallen,last+1)<1 do last+=1 end
+		assert(last>=2)
+		checkContact(fallen,0,last)
+		assert(B.axisAt(fallen,15)==B.axis)
+		local restored=B.fresh()
+		buffer.copy(restored.depth,0,fallen.depth)
+		B.prepare(restored)
+		assert(B.axisAt(restored,0)==y,"restored fragment moved")
+		local gain,w,g=swipe(fallen,0,2)
+		assert(gain>0 and w==0 and g>0,"fallen piece cannot be sharpened")
+		print("Fallen nose after",n,"swipes, Y axis",y,"lower face",floorY)
+		break
+	end
+end
+assert(B.axisAt(fallen,0)<B.axis)
+
+-- A long detached piece can bridge multiple mesh tiles. Its bottom
+-- must match after reload, without shifting unrelated sections.
+local long=B.fresh()
+for _,x in {14,82} do
+	buffer.writeu16(long.depth,2*(x*(B.sides+1)+B.sides),65535)
+end
+for x=15,81 do
+	for j=19,35 do buffer.writeu16(long.depth,2*(x*(B.sides+1)+j),3*4096) end
+end
+B.prepare(long)
+checkContact(long,0,13)
+checkContact(long,15,81)
+assert(B.axisAt(long,82.99)==B.axis)
+assert(B.axisAt(long,23.99)==B.axisAt(long,24.01))
+buffer.fill(long.depth,0,0)
+B.prepare(long)
+assert(B.axisAt(long,24)==B.axis and B.axisAt(long,0)==B.axis and long.front==0)
+print("PASS: bevel, monotonic radii, planar floor, cross-cut, dirty bounds, settled pieces")

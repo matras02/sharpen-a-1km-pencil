@@ -18,7 +18,9 @@ local plane=require(script.Parent.Plane)(toolModel,materials.grain)
 local sole=require(script.Parent.Sole)(B)
 local chips=require(script.Parent.Shavings)(scene)
 local pencil=require(script.Parent.Pencil)(scene,if ok then finish else nil)
-local state,held,aim,hud
+local E=require(core.Economy)(B)
+local account=E.new()
+local state,held,aim,hud,market
 local level,coins=0,0
 local cameraUntil=0
 local sprint=false
@@ -112,13 +114,14 @@ local function character(c)
 end
 player.CharacterAdded:Connect(character)
 player.CharacterRemoving:Connect(function()
-	cancel() root=nil human=nil hand=nil sprint=false
+	cancel() if market then market:close() end root=nil human=nil hand=nil sprint=false
 end)
 
 hud=require(script.Parent.Hud)(function(verb)
 	if verb=="again" then cancel() send(verb)
-	elseif verb=="upgrade" then send(verb) end
+	elseif verb=="market" and market then market:open() end
 end)
+market=require(script.Parent.Market)(scene,E,send,cancel,hud)
 local function updateHud()
 	if not state or not root then return end
 	local pos=root.Position
@@ -129,7 +132,7 @@ local function updateHud()
 			if x-i>=0 and B.progress(state,x-i)<1 then x-=i break end
 		end
 	end
-	local near=V(x,B.axis,0)
+	local near=V(x,B.axisAt(state,x),0)
 	local d=(pos-near).Magnitude
 	local far=d>B.reach+6 or math.abs(pos.X-x)>22 or tooFar~=nil
 	local distance=math.max(.1,(d-B.reach)/B.unit)
@@ -141,7 +144,7 @@ local function updateHud()
 			else (if rel.Z>0 then "↓" else "↑")
 	end
 	hud:update({direction=direction,meters=state.meters,layer=depth or 0,coins=coins,level=level,
-		cost=B.costs[level+1],distance=distance,graphite=black,paint=paint,
+		used=E.count(account.inventory),capacity=E.effect(account,"Bag"),distance=distance,graphite=black,paint=paint,
 		done=state.meters>=B.length},far,frame~=nil and held~=nil)
 end
 local function sample(pixel)
@@ -201,11 +204,12 @@ end
 input.InputBegan:Connect(function(i,used)
 	if used or input:GetFocusedTextBox() or not state or not root then return end
 	if i.KeyCode==Enum.KeyCode.LeftShift or i.KeyCode==Enum.KeyCode.RightShift then sprint=true return end
-	if state.meters>=B.length or held then return end
+	if held then return end
 	local touch=i.UserInputType==Enum.UserInputType.Touch
 	if not touch and i.UserInputType~=Enum.UserInputType.MouseButton1 and i.KeyCode~=Enum.KeyCode.E then return end
 	local pos=pixel(i)
 	if touch and pos.X<cam.ViewportSize.X*.42 and pos.Y>cam.ViewportSize.Y*.57 then return end
+	if market:input(pos,pencil) or state.meters>=B.length then return end
 	if not sample(pos) then
 		if tooFar then hud:notice("Подойди ближе к месту среза") tooFar=nil end
 		if touch then return end
@@ -243,7 +247,12 @@ local startX=0
 core.Reply.OnClientEvent:Connect(function(verb,a,b,c,d,e,f,g)
 	if verb=="init" then
 		cancel()
-		state,coins,level=a,b,c
+		state,account=a,b
+		coins,level=account.coins,account.levels.Plane
+		market:close()
+		market:refresh(account,state)
+		market:warning(d)
+		chips:piles(c) market:setPiles(c)
 		B.prepare(state)
 		startX=state.front
 		sole:dirty()
@@ -251,23 +260,29 @@ core.Reply.OnClientEvent:Connect(function(verb,a,b,c,d,e,f,g)
 		toolModel.Parent=scene
 	elseif verb=="spawn" then
 		cancel() cameraStart()
-	elseif verb=="level" then
-		coins,level=a,b
-		hud:notice("Уровень рубанка  "..level.."  ↑")
-		bell(1.43)
+	elseif verb=="wallet" then
+		local prior=coins
+		account=a coins=a.coins level=a.levels.Plane
+		market:refresh(account,state,b)
+		if coins>prior then hud:reward(coins-prior,false,true) end
+		if coins~=prior then bell(1.43) end
+	elseif verb=="note" then
+		hud:notice(a)
+	elseif verb=="warning" then
+		market:warning(a)
+	elseif verb=="placed" then
+		market:placed(a,b)
+	elseif verb=="piles" then
+		chips:piles(a) market:setPiles(a)
 	elseif verb=="far" then
 		cancel() hud:notice("Подойди ближе к месту среза")
 	elseif verb=="prize" then
-		coins=a hud:milestone(b) bell(1.22)
+		coins=a account.coins=a market:refresh(account,state) hud:milestone(b) bell(1.22)
 	elseif verb=="stroke" and state then
-		local _,wood,graphite,lo,hi=B.stroke(state,b,c,d)
+		local _,wood,graphite,lo,hi,paintLoss=B.stroke(state,b,c,d)
 		state.meters=g
 		if not lo then return end
-		local dark=graphite>wood
-		if a==player.UserId then
-			coins=e
-			hud:reward(f,dark,false)
-		end
+		local dark=graphite>wood+paintLoss
 		startX=state.front
 		sole:dirty()
 		pencil:update(state,if root then root.Position.X else 0,lo,hi)
@@ -275,7 +290,11 @@ core.Reply.OnClientEvent:Connect(function(verb,a,b,c,d,e,f,g)
 		local spot=B.contact(state,point)
 		if root and (root.Position-spot).Magnitude<B.reach+2 then
 			local pose=F(spot)*R(math.pi/2-point.Y,0,0)
-			chips:burst(pose,dark)
+			local target=if a==player.UserId then e else {}
+			if wood>0 then chips:burst(pose,"Wood",target.Wood) end
+			if paintLoss>0 then chips:burst(pose,"Paint",target.Paint) end
+			if graphite>0 then chips:burst(pose,"Graphite",target.Graphite) end
+			if f.Gold>0 then chips:burst(pose,"Gold",target.Gold) end
 			if os.clock()-lastSound>.165 then
 				lastSound=os.clock()
 				if dark then chip(1.81) else rasp(1.55+math.random()*.25) end
@@ -294,6 +313,7 @@ run:BindToRenderStep("Sharpen",Enum.RenderPriority.Camera.Value+2,function(dt)
 	if not root or not human or not state then return end
 	local now=os.clock()
 	local pos=root.Position
+	market:step(pos)
 	local speed=if sprint then 23 else 14
 	if human.WalkSpeed~=speed then human.WalkSpeed=speed end
 	if now-lastDesk>.12 then
@@ -325,10 +345,11 @@ run:BindToRenderStep("Sharpen",Enum.RenderPriority.Camera.Value+2,function(dt)
 			end
 			lastPose=pose
 			-- Solve last. Interpolating two safe poses can cut through a lip.
-			local placed=sole:resolve(state,pose,level)
+			local placed,lift,support=sole:resolve(state,pose,level)
+			hud:edge(if lift>.45 then support else nil)
 			plane:step(placed,0,level,false)
 		else
-			lastPose=nil
+			lastPose=nil hud:edge(nil)
 			if not hand or hand.Parent~=root.Parent then
 				hand=root.Parent:FindFirstChild("RightHand") or root.Parent:FindFirstChild("Right Arm")
 			end
@@ -337,7 +358,7 @@ run:BindToRenderStep("Sharpen",Enum.RenderPriority.Camera.Value+2,function(dt)
 			plane:step(grip*F(0,-drop,0)*R(0,math.pi/2,0),0,level,true)
 		end
 	else
-		materials:shadow(nil)
+		hud:edge(nil) materials:shadow(nil)
 	end
 	chips:step(math.min(dt,.065),pos)
 end)

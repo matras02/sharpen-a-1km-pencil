@@ -120,14 +120,12 @@ return function(command)
 	local purse = mount("Wallet",210,26,1,0)
 	local balance = caption(purse,"0",95,0,115,26,22,right,ivory,true)
 	caption(purse,"МОНЕТЫ",0,0,80,26,14,right,pale)
-	local shop = mount("Upgrade",186,65,1,0)
-	local buy = frame(shop,"Buy",0,0,186,65,true)
-	local buyFace = frame(buy,"Face",0,0,186,65)
-	buyFace.BackgroundTransparency = .54
-	local border = rule(buyFace,184,0,2,65,ivory,.55)
-	local level = caption(buyFace,"Рубанок    0 / 5",12,5,162,22,16,right,pale)
-	local verb = caption(buyFace,"Улучшить",10,28,104,30,18,left,ivory,true)
-	local cost = caption(buyFace,"100",112,28,62,30,18,right,ivory,true)
+	local shop = mount("Inventory",216,70,1,0)
+	local buy = frame(shop,"Counters",0,0,216,70,true)
+	buy.BackgroundTransparency=.22
+	local level=caption(buy,"Сумка",10,2,196,26,17,right,pale,true)
+	local bagBar=bar(buy,12,30,192,3)
+	local verb=caption(buy,"ПРИЛАВКИ   ›",10,36,195,31,16,right,amber,true)
 	local gain = caption(purse,"",81,0,48,26,14,right,amber,true)
 	gain.Visible = false
 
@@ -162,12 +160,26 @@ return function(command)
 	message.Visible = false
 	reach.Visible = false
 
+	local marker=mount("Bank",218,58,.5,1)
+	marker.Visible=false
+	marker.BackgroundTransparency=.1
+	caption(marker,"Расширь с этого края",8,0,202,35,17,center,amber,true)
+	caption(marker,"▼",0,30,218,25,19,center,amber,true)
+	function hud:edge(point)
+		local cam=workspace.CurrentCamera
+		if not point then marker.Visible=false return end
+		local vp,visible=cam:WorldToScreenPoint(point)
+		marker.Visible=visible
+		if visible then
+			marker.Position=UDim2.fromOffset(vp.X-gui.AbsolutePosition.X,vp.Y-gui.AbsolutePosition.Y)
+		end
+	end
 	local compact = false
 	local function resize()
 		local w,h = gui.AbsoluteSize.X,gui.AbsoluteSize.Y
 		if w<1 or h<1 then return end
 		compact = w<580 or h>w or (touch and w<665)
-		local scale = math.min(w/440,math.clamp(math.min(w/1130,h/701),.72,1.66))
+		local scale = math.min(w/520,math.clamp(math.min(w/1130,h/701),.72,1.66))
 		for _,node in ipairs(scaled) do node.Scale=scale end
 		local margin = math.round(22*scale)
 		local titleY = if compact then 55 else math.round(15*scale)
@@ -175,7 +187,7 @@ return function(command)
 		footer.Size = UDim2.new(1,0,0,math.min(h*.35,129*scale))
 		meter.Position = UDim2.new(.5,0,0,titleY)
 		purse.Position = UDim2.new(1,-margin,0,math.round(15*scale))
-		shop.Position = UDim2.new(1,-margin,0,if compact then titleY+61*scale else 48*scale)
+		shop.Position = UDim2.new(1,-margin,0,if compact then titleY+61*scale else 45*scale)
 		message.Position = UDim2.new(.5,0,0,titleY+(if compact then 134 else 61)*scale)
 		if touch or compact then
 			guide.AnchorPoint = Vector2.new(.5,1)
@@ -199,8 +211,8 @@ return function(command)
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 	resize()
 
-	local latest,canBuy
-	buy.Activated:Connect(function() if canBuy then command("upgrade") end end)
+	local latest
+	buy.Activated:Connect(function() command("market") end)
 	again.Activated:Connect(function() if latest and latest.done then command("again") end end)
 
 	local expires,pickupUntil,subtotal=0,0,0
@@ -227,8 +239,8 @@ return function(command)
 		local playing=not s.done
 		victory.Visible=not playing
 		meter.Visible=playing
-		purse.Visible=playing
-		shop.Visible=playing
+		purse.Visible=true
+		shop.Visible=true
 		control.Visible=playing and not far and not touch
 		reach.Visible=playing and far
 		layer.Visible=playing and not far and cutting
@@ -247,14 +259,9 @@ return function(command)
 		progress((m-finishLine+50)/50)
 		balance.Text=digits(s.coins)
 		gain.Visible=playing and now<pickupUntil
-		canBuy=playing and s.cost~=nil and s.coins>=s.cost
-		level.Text="Рубанок     "..s.level.." / 5"
-		border.BackgroundColor3=if canBuy then amber else ivory
-		border.BackgroundTransparency=if canBuy then 0 else .7
-		verb.Text=if s.cost then "Улучшить" else "Максимум"
-		cost.Text=if s.cost then digits(s.cost) else ""
-		verb.TextColor3=if canBuy then amber else ivory
-		cost.TextColor3=verb.TextColor3
+		level.Text="Сумка   "..digits(s.used).." / "..digits(s.capacity)
+		bagBar(s.used/s.capacity,if s.used>=s.capacity then Color3.fromHex("FF9276") else amber)
+		verb.Text=if s.used>=s.capacity then "СУМКА ПОЛНА   ›" else "ПРИЛАВКИ   ›"
 		material.Text=if s.graphite then "Грифель" elseif s.paint then "Лак" else "Кедр"
 		depth(s.layer,if s.graphite then pale else amber)
 		indicator.BackgroundTransparency=if cutting then 0 else .46

@@ -12,9 +12,39 @@ local function near(a,b,epsilon)
 end
 local function noChange(state,path,level,scale)
 	local saved,meters = buffer.tostring(state.depth),state.meters
-	local gain,w,g,lo,hi = B.stroke(state,path,level or 0,scale or 1)
-	assert(gain==0 and w==0 and g==0 and not lo and not hi)
+	local gain,w,g,lo,hi,paint = B.stroke(state,path,level or 0,scale or 1)
+	assert(gain==0 and w==0 and g==0 and paint==0 and not lo and not hi)
 	assert(meters==state.meters and saved==buffer.tostring(state.depth))
+end
+
+-- Sweep across a lacquered flat. Only the first thin layer is paint,
+-- followed by cedar. Run the independent sum across every changed ray.
+do
+	local t=B.fresh()
+	local function totals()
+		local lacquer,wood,lead=0,0,0
+		for x=55,70 do
+			for j=0,B.sides-1 do
+				local r=B.radiusAt(t,x,j)
+				local base=B.original(x,j)-B.paintThickness
+				lacquer+=math.max(0,r-base)
+				wood+=math.max(0,math.min(base,r)-B.core)
+				lead+=math.min(B.core,r)
+			end
+		end
+		return lacquer,wood,lead
+	end
+	local a,b,c=totals()
+	for i=1,36 do
+		local _,w,g,_,_,paint=B.stroke(t,{pt(59),pt(66)},0,if i==1 then .08 else 1)
+		local u,v,z=totals()
+		near(paint,a-u) near(w,b-v) near(g,c-z)
+		if i==1 then assert(paint>0 and w==0 and g==0) end
+		if i==2 then assert(paint>0 and w>0) end
+		a,b,c=u,v,z
+	end
+	local _,w,g,_,_,paint=B.stroke(t,{pt(9),pt(15)},0,1)
+	assert(w>0 and g==0 and paint==0)
 end
 
 -- A click, stationary hold, sub-threshold jitter or zero cutting budget
@@ -90,9 +120,9 @@ do
 		local x = 70+k%9
 		local path = {pt(x,front),pt(x+4,front+.18),pt(x+7,front-.10)}
 		local level,scale = k%(maxLevel+1), (k%4+1)*.25
-		local a1,a2,a3,a4,a5 = B.stroke(a,path,level,scale)
-		local b1,b2,b3,b4,b5 = B.stroke(b,path,level,scale)
-		assert(a1==b1 and a2==b2 and a3==b3 and a4==b4 and a5==b5)
+		local a1,a2,a3,a4,a5,a6 = B.stroke(a,path,level,scale)
+		local b1,b2,b3,b4,b5,b6 = B.stroke(b,path,level,scale)
+		assert(a1==b1 and a2==b2 and a3==b3 and a4==b4 and a5==b5 and a6==b6)
 	end
 	assert(buffer.tostring(a.depth)==buffer.tostring(b.depth) and a.meters==b.meters)
 end
@@ -135,8 +165,8 @@ assert(base>top and fine>fastFine and fine<base)
 do
 	local t=B.fresh()
 	for n=1,200 do
-		local _,w,g,lo = B.stroke(t,{pt(0),pt(3)},0,1)
-		assert(w==0 and g>0 and lo>=0)
+		local _,w,g,lo,_,paint = B.stroke(t,{pt(0),pt(3)},0,1)
+		assert(w==0 and paint==0 and g>0 and lo>=0)
 		if B.progress(t,0)==1 then
 			assert(n>1)
 			print("x=0 tip removed after",n,"short swipes")

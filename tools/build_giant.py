@@ -9,11 +9,11 @@ from xml.etree import ElementTree as ET
 
 PROJECT = Path(__file__).resolve().parents[1]
 SOURCES = {
-    "ReplicatedStorage/Pencil": ("shared", ["Desk", "Craft", "Balance", "Fittings"]),
+    "ReplicatedStorage/Pencil": ("shared", ["Desk", "Craft", "Balance", "Economy", "Fittings"]),
     "StarterPlayer/StarterPlayerScripts/PencilClient": (
-        "client", ["Plane", "Sole", "Mesh", "Pencil", "Finish", "Hud", "Shavings", "Materials", "Play.client"]
+        "client", ["Plane", "Sole", "Mesh", "Pencil", "Finish", "Hud", "Shavings", "Counters", "Market", "Materials", "Play.client"]
     ),
-    "ServerScriptService/Game": ("server", ["Workshop.server"]),
+    "ServerScriptService/Game": ("server", ["Ledger", "Piles", "Saves", "Workshop.server"]),
 }
 
 

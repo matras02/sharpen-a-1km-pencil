@@ -93,6 +93,8 @@ local function plankMesh(parent,image)
 			mesh:SetFaceNormals(f,{normal,normal,normal})
 		end
 	end
+	local fixed=AS:CreateEditableMeshAsync(Content.fromObject(mesh),{FixedSize=true})
+	if fixed then mesh:Destroy() mesh=fixed end
 	local p=AS:CreateMeshPartAsync(Content.fromObject(mesh),{CollisionFidelity=Enum.CollisionFidelity.Box})
 	p.Color=Color3.new(1,1,1)
 	p.TextureContent=Content.fromObject(image)
@@ -125,6 +127,8 @@ local function contact(parent)
 		end
 		rows[i]=row
 	end
+	local fixed=AS:CreateEditableMeshAsync(Content.fromObject(em),{FixedSize=true})
+	if fixed then em:Destroy() em=fixed end
 	local part=AS:CreateMeshPartAsync(Content.fromObject(em),{CollisionFidelity=Enum.CollisionFidelity.Box})
 	part.Name="Pencil occlusion"
 	part.Anchored=true part.CanCollide=false part.CanTouch=false part.CanQuery=false
