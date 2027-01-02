@@ -153,6 +153,15 @@ local function surface(finish,editable)
 	end
 	local function shader(ix,x,j,a,b,c,upper)
 		local k1,k2,k3=material(a),material(b),material(c)
+		-- A deep cut can run from the core straight out to an intact
+		-- painted vertex. The exposed face between them is cedar, with
+		-- graphite only inside the core. Leave lacquer on the adjoining
+		-- outside faces. Never interpolate a paint/lead pair as one seam.
+		if k1==3 or k2==3 or k3==3 then
+			if k1==1 then k1=2 end
+			if k2==1 then k2=2 end
+			if k3==1 then k3=2 end
+		end
 		local face=faces[ix]
 		if k1==k2 and k2==k3 then
 			if kind[ix]==k1 and k1~=2 then return end

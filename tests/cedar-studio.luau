@@ -50,6 +50,33 @@ local function aim()
 	assert(p and math.abs(p.X-t.front)<.001,"ray missed the exposed end")
 	return p
 end
+-- Inspect the real rendered triangles during the last deep, uneven cut.
+-- A UV island must not stretch lacquer into cedar or lead out to the shell.
+local sampled=0
+local function checkRim()
+	local checked=0
+	for _,piece in pencil.detail do
+		if piece.origin~=0 then continue end
+		local em=piece.mesh
+		for _,face in em:GetFaces() do
+			local ids=em:GetFaceVertices(face)
+			local a,b,c=em:GetPosition(ids[1]),em:GetPosition(ids[2]),em:GetPosition(ids[3])
+			if (b-a):Cross(c-a).Magnitude<1e-6 then continue end
+			local uv=em:GetFaceUVs(face)
+			for k,id in ids do
+				local p=piece.part.CFrame:PointToWorldSpace(em:GetPosition(id))
+				if p.X<22.999 or p.X>24.001 then continue end
+				local r=math.sqrt((p.Y-B.axis)^2+p.Z^2)
+				local v=em:GetUV(uv[k]).Y
+				assert(v>=.42 or r>7.72,"lacquer across cut at radius "..r)
+				assert(v<.82 or r<1.90,"graphite across wood at radius "..r)
+				checked+=1
+			end
+		end
+	end
+	assert(checked>100)
+	sampled+=checked
+end
 local point=aim()
 local _,w,g,lo,hi=B.stroke(t,{point,point+Vector2.new(.32,0)},0,1)
 assert(lo==0 and hi==0 and w==0 and g>0)
@@ -59,6 +86,10 @@ for x=0,B.shoulder(t)-1 do
 		local a=k%12*math.pi/6-math.pi
 		local path={Vector2.new(x,a),Vector2.new(x,a+math.pi/12),Vector2.new(x,a+math.pi/6)}
 		B.stroke(t,path,5,1)
+		if x==B.shoulder(t)-1 and t.front==x and k%3==0 then
+			pencil:update(t,0,x,x+1)
+			checkRim()
+		end
 		if t.front>x then break end
 	end
 	assert(t.front==x+1,"unfinished ring")
@@ -80,7 +111,8 @@ for _,r in {.1,1.3,2.4,6.6} do
 end
 local side=pencil:pick({Origin=Vector3.new(t.front+4,B.axis+.1,18),Direction=-Vector3.zAxis})
 assert(side and side.X>t.front)
-local result={sideDepth=depth,front=t.front,wood=readRed(.62),graphite=readRed(.91),enamel=readRed(.25),segments=B.total/24,
+assert(sampled>0)
+local result={rimSamples=sampled,sideDepth=depth,front=t.front,wood=readRed(.62),graphite=readRed(.91),enamel=readRed(.25),segments=B.total/24,
 	color=tostring(finish.color.Size),normal=tostring(surface.NormalMapContent.Object.Size)}
 root:Destroy()
 scripts:Destroy()
