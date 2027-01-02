@@ -1,16 +1,16 @@
-1 km. Follow the tip, alternating sweeps up to 10 studs at 3/s per player. Ideal parallelism.
+1 km. Carve the cone in arcs, then alternate side sweeps up to 10 studs at 3/s per player. Ideal parallelism.
 Cutting time only. Full collection. 50 m bonuses excluded in both economies.
-level=0  length=1000 m  swipes=46798  bag sales=69
-  players=1  hours=4.3331  minutes=259.99
-  players=4  hours=1.0833  minutes=65.00
-  players=8  hours=0.5416  minutes=32.50
-  old=85260  expected sales=85258.85  delta=-0.002%  seeded sales=84845
-  seeded units: wood=26199  paint=0  graphite=13289  gold=61
-level=5  length=1000 m  swipes=18005  bag sales=18
-  players=1  hours=1.6671  minutes=100.03
-  players=4  hours=0.4168  minutes=25.01
-  players=8  hours=0.2084  minutes=12.50
-  old=84454  expected sales=84452.43  delta=-0.002%  seeded sales=84104
-  seeded units: wood=26304  paint=0  graphite=13055  gold=62
+level=0  length=1000 m  swipes=45510  bag sales=90
+  players=1  hours=4.2139  minutes=252.83
+  players=4  hours=1.0535  minutes=63.21
+  players=8  hours=0.5267  minutes=31.60
+  old=80241  expected sales=80238.75  delta=-0.003%  seeded sales=79949
+  seeded units: wood=45039  paint=155  graphite=6175  gold=110
+level=5  length=1000 m  swipes=18709  bag sales=23
+  players=1  hours=1.7323  minutes=103.94
+  players=4  hours=0.4331  minutes=25.98
+  players=8  hours=0.2165  minutes=12.99
+  old=80241  expected sales=80240.42  delta=-0.001%  seeded sales=79953
+  seeded units: wood=45025  paint=154  graphite=6180  gold=110
 1,000 identical painted-stock first passes: old=3976  expected sales=3974.81
 PASS: completion, sale totals, material mix and expected sale parity

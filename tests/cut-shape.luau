@@ -1,67 +1,54 @@
--- A worn point must recede. Repeated side cuts must never split the cone.
--- No Studio objects or remotes needed.
+-- Local cuts never reshape an untouched sector or re-seed the cone.
 local B=require("../src/shared/Balance")
+local sweep=require("./rim")
 local a=math.pi/6
 local maxLevel=#B.power-1
 local function swipe(t,x,y,level,angle)
 	angle=angle or a
 	return B.stroke(t,{vector.create(x,angle,0),vector.create(y,angle,0)},level or 0,1)
 end
-local function radii(t)
-	local values={}
-	for x=0,38 do
-		for j=0,B.sides-1 do values[x*B.sides+j]=B.radiusAt(t,x,j) end
-	end
-	return values
-end
-
 local t=B.fresh()
-local last=radii(t)
-for i=1,500 do
-	local before=t.front
-	local gain,w,g,lo,hi,paint=swipe(t,before,before+3)
-	assert(gain>=0 and w==0 and g>0 and paint==0,"the very tip must yield graphite")
-	assert(t.front<=before+1,"skipped a live ring")
-	assert(B.radiusAt(t,before,3)<last[before*B.sides+3],"blade passed over the point")
-	assert(B.progress(t,before+1)<1,"cut through the next slice")
-	local current=radii(t)
-	for k,r in pairs(current) do
-		assert(r<=last[k]+1e-6,"material grew back")
-		if r~=last[k] then
-			local x=math.floor(k/B.sides)
-			assert(lo<=x and hi>=x,"dirty range missed the bevel")
-		end
+local stride=(B.sides+1)*2
+local function remainder(t,x) return buffer.readstring(t.depth,stride*x,buffer.len(t.depth)-stride*x) end
+local intact=remainder(t,1)
+for _=1,36 do swipe(t,0,.4) end
+assert(t.front==0 and B.radiusAt(t,0,3)<.01 and B.radiusAt(t,0,21)==B.original(0,21))
+assert(remainder(t,1)==intact,"shaving the end wore another ring")
+local _,w,g=swipe(t,9,13)
+assert(w>0 and g==0 and B.radiusAt(t,11,3)<B.original(11,3))
+assert(B.radiusAt(t,11,21)==B.original(11,21))
+for _=1,80 do swipe(t,8,14,maxLevel) end
+assert(B.radiusAt(t,11,3)<B.core and B.radiusAt(t,11,21)==B.original(11,21))
+assert(t.front==0 and B.progress(t,11)<1)
+local stop=B.shoulder(t)
+local shaft=remainder(t,stop)
+for x=0,stop-1 do
+	local tail=remainder(t,x+1)
+	local nextRadius=B.radiusAt(t,x+1,3)
+	for i=0,300 do
+		local _,_,_,lo,hi=sweep(t,maxLevel,i)
+		if lo then assert(lo==x and hi<=x+1) end
+		if t.front~=x then break end
 	end
-	last=current
-	if t.front>before then
-		local x=t.front
-		for j=0,B.sides-1 do
-			assert(B.radiusAt(t,x,j)<=.106,"swollen point")
-			assert(B.radiusAt(t,x+5,j)<=B.core+.0001,"exposed lead lost")
-			assert(B.radiusAt(t,x+26,j)==B.original(x+26,j))
-		end
-	end
-	if t.front>=8 then break end
+	assert(t.front==x+1 and B.progress(t,x)==1,"stalled at "..x)
+	assert(remainder(t,x+1)==tail and B.radiusAt(t,x+1,3)==nextRadius,"regenerated cone")
+	assert(B.axisAt(t,x+1)==B.axis)
 end
-assert(t.front==8)
-print("Receded point",t.front,"remaining tip radius",B.radiusAt(t,8,3))
-
--- A transverse swipe directly over the end disk can shrink the graphite
--- even when X never changes. Moving one ring back must stop wearing it.
-for level=0,maxLevel do
-	local stock=B.fresh()
-	local function across(x)
-		return B.stroke(stock,{vector.create(x,-1,0),vector.create(x,1,0)},level,1)
-	end
-	for i=1,40 do across(1) end
-	assert(stock.front==0 and B.progress(stock,0)==0 and B.progress(stock,1)<1)
-	for i=1,40 do
-		local _,w,g,lo,_,paint=across(0)
-		assert(lo==0 and w==0 and g>0 and paint==0)
-		if stock.front>0 then break end
-	end
-	assert(stock.front==1 and B.progress(stock,1)<1,"end-on cut failed")
+assert(remainder(t,stop)==shaft)
+for j=0,B.sides-1 do assert(B.radiusAt(t,stop,j)==B.original(30,j)) end
+for i=0,23 do
+	local gain,w,g,lo,hi,paint=B.stroke(t,{vector.create(stop,i*.1,0),vector.create(stop,i*.1+.16,0)},maxLevel,1)
+	assert(gain==0 and w==0 and g==0 and paint==0 and not lo and not hi)
 end
+assert(remainder(t,stop)==shaft)
+local _,wood,_,_,_,paint=swipe(t,stop+6,stop+12)
+assert(wood>0 and paint>0 and t.front==stop)
+-- Even when the middle of a pass reaches graphite, the deep leading
+-- edge must not catch wood beyond the actual three-stud blade.
+for _=1,5 do swipe(t,stop+.1,stop+.85) end
+assert(t.front==stop and B.radiusAt(t,stop,3)<B.original(stop,3))
+assert(B.radiusAt(t,stop,5)==B.original(stop,5),"wide cut at the rim")
+print("Local graphite, asymmetric cedar, blunt face, flat end and side strokes OK",stop)
 
 -- Legacy state matching the reported defect: first eight slices are gone,
 -- radius on one side at x=8 just .16, the opposite side still ~3.
@@ -70,6 +57,7 @@ for x=0,7 do
 	buffer.writeu16(damaged.depth,2*(x*(B.sides+1)+B.sides),65535)
 end
 buffer.writeu16(damaged.depth,2*(8*(B.sides+1)+3),math.round((B.original(8,3)-.16)*4096))
+damaged.origin=nil
 B.prepare(damaged)
 assert(damaged.front==8 and damaged.meters==0)
 assert(math.abs(B.radiusAt(damaged,8,3)-B.radiusAt(damaged,8,21))<1e-6)
@@ -95,7 +83,7 @@ local function checkSide(state,first,last)
 		for j=0,B.sides-1 do
 			local r=B.blank(state,x,j)
 			local depth=r-B.radiusAt(state,x,j)
-			assert(depth>=0 and depth<=math.min(B.sideDepth,.25*r)+1e-6,
+			assert(depth>=0 and (if x<B.shoulder(state) then r-depth>=math.min(.36,r*.5)-1e-6 else depth<=math.min(B.sideDepth,.25*r)+1e-6),
 				string.format("side cut too deep at x=%d j=%d, depth=%g",x,j,depth))
 		end
 	end
@@ -106,7 +94,7 @@ for _,level in {0,maxLevel} do
 		local x,y=span[1],span[2]
 		for j=0,B.sides-1 do
 			local angle=j*B.pitch
-			for _=1,20 do
+			for _=1,38 do
 				swipe(stock,x,y,level,angle)
 				swipe(stock,y,x,level,angle)
 			end

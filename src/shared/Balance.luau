@@ -29,13 +29,22 @@ end
 function B.original(x,j)
 	return if x>=26 then stock[j%N] else min(stock[j%N],B.cone(x,j))
 end
+-- The shoulder is fixed in stock coordinates. Only the first live
+-- ring changes as material is removed. Never slide the mould along X.
+local shoulder=0
+for j=0,N-1 do
+	while B.cone(shoulder,j)<stock[j] do shoulder+=1 end
+end
+function B.shoulder(t)
+	return min(B.total,(t.origin or 0)+shoulder)
+end
 function B.blank(t,x,j)
-	return B.original(math.max(0,x-t.front),j)
+	return B.original(math.max(0,x-(t.origin or 0)),j)
 end
 function B.fresh()
 	-- Unsigned radius removed (in 1/4096 stud). One additional channel
-	-- records the deepest penetration of each cross-section, up to 100%.
-	return {depth=buffer.create((B.total+1)*(N+1)*2),meters=0,front=0}
+	-- records credit per section, including partially carved cone faces.
+	return {depth=buffer.create((B.total+1)*(N+1)*2),meters=0,front=0,origin=0}
 end
 function B.progress(t,x)
 	return buffer.readu16(t.depth,2*(N+1)*x+2*N)/65535
@@ -177,6 +186,9 @@ end
 function B.prepare(t)
 	t.front=0
 	advance(t)
+	-- Older saves stored a receding cone. Freeze its last visible profile
+	-- once on load, including the worn tip and any surviving side cuts.
+	if t.origin==nil then t.origin=min(t.front,B.total) end
 	heights[t]={}
 	settle(t,t.front,B.total)
 end
@@ -213,19 +225,26 @@ local graphiteRate=.69
 local function work(radius)
 	return radius+(1/graphiteRate-1)*min(radius,B.core)
 end
--- Leave at least three quarters of every ray outside the very end.
--- Bound total removal using the current bevel, not the last stroke or
--- the currently exposed surface. Round towards the remaining material.
-local function sideCap(stockRadius,blank)
-	return floor((stockRadius-blank+min(B.sideDepth,blank*.25))*unit)
+-- A non-leading cone ring retains a continuous graphite spine until
+-- exposed. The parallel body keeps its original shallow side limit.
+local function sideCap(stockRadius,blank,cone)
+	local keep=if cone then min(.36,blank*.5) else blank-min(B.sideDepth,blank*.25)
+	return floor((stockRadius-keep)*unit)
 end
 local function capped(t,x,j)
 	if x<=t.front or x>B.total then return false end
 	j=j%N
-	return buffer.readu16(t.depth,2*((N+1)*x+j))>=sideCap(B.original(x,j),B.blank(t,x,j))
+	return buffer.readu16(t.depth,2*((N+1)*x+j))>=sideCap(B.original(x,j),B.blank(t,x,j),x<B.shoulder(t))
 end
 function B.atLimit(t,p)
-	return p.X>=t.front+1 and capped(t,floor(p.X+.5),floor(p.Y/B.pitch+.5))
+	local ring=if p.X<B.shoulder(t) then min(B.shoulder(t)-1,floor(p.X+.5)) else floor(p.X+.5)
+	return p.X>=t.front+1 and capped(t,ring,floor(p.Y/B.pitch+.5))
+end
+
+-- The end disk and the lateral edge can share a vertex. Reserve the
+-- exact cap plane for the disk, including single-precision ray noise.
+function B.blocked(t,x)
+	return t.front>=B.shoulder(t) and x<=t.front+.001
 end
 
 function B.stroke(t,path,level,scale)
@@ -233,9 +252,11 @@ function B.stroke(t,path,level,scale)
 	local d=t.depth
 	local w,g,steps,paint=0,0,0,0
 	local lo,hi=B.total+1,-1
+	local endX=B.shoulder(t)
 	local strength=.064*B.power[level+1]*scale
 	for n=2,#path do
 		local a,b=path[n-1],path[n]
+		if B.blocked(t,a.X) or B.blocked(t,b.X) then continue end
 		local dx,da=b.X-a.X,wrap(b.Y-a.Y)
 		local length=B.travel(a,b,t)
 		if length<.008 then continue end
@@ -249,32 +270,31 @@ function B.stroke(t,path,level,scale)
 			local cx,angle=a.X+dx*f,a.Y+da*f
 			local j0=floor(angle/B.pitch+.5)
 			-- A stopped blade cannot farm the fringes of the same dent.
-			if cx<t.front or (cx>=t.front+1 and capped(t,floor(cx+.5),j0)) then continue end
-			for x=max(t.front,ceil(cx-2.14)),min(B.total,floor(cx+2.14)) do
+			local ring=if cx<endX then min(endX-1,floor(cx+.5)) else floor(cx+.5)
+			if cx<t.front or (cx>=t.front+1 and capped(t,ring,j0)) then continue end
+			-- Do not cut through the shoulder with the back of the blade.
+			local last=if cx<endX then (if cx<t.front+.5 then t.front else endX-1) else B.total
+			for x=max(t.front,ceil(cx-2.14)),min(last,floor(cx+2.14)) do
 				local row=x*(N+1)*2
 				local old=buffer.readu16(d,row+N*2)
 				if old==65535 then continue end
 				local high=old
 				local tip=x==t.front
+				local cone=x<endX
 				local falloff=if tip then min(1,(1-(cx-x))*2) else min(1,(2.14-abs(x-cx))/1.85)
 				if falloff<=0 then continue end
 				local ref=B.radiusAt(t,x,j0)
 				local stockRadius=B.original(x,j0)
 				local base=B.blank(t,x,j0)
-				-- The .105-stud graphite end fits entirely under the blade.
-				-- Wear it evenly regardless of which side the player is on.
-				-- A receding point takes the same effort anywhere along the km.
-				local depth
-				if tip then
-					depth=step*falloff*base*1.78
-				else
-					if buffer.readu16(d,row+2*(j0%N))>=sideCap(stockRadius,base) then continue end
-					depth=step*falloff*work(base)/work(max(1.28,stockRadius))
-					if ref<=B.core+.001 then depth*=graphiteRate end
-				end
+				if not tip and buffer.readu16(d,row+2*(j0%N))>=sideCap(stockRadius,base,cone) then continue end
+				local depth=step*falloff*work(base)/work(max(1.28,stockRadius))
+				if ref<=B.core+.001 then depth*=graphiteRate end
+				-- Keep the existing effort for the narrow point and the
+				-- exposed leading edge after the cone is exhausted.
+				if tip then depth=step*falloff*1.78*base end
 				local plane=max(0,ref*cos(j0*B.pitch-angle)-depth)
-				local half=if tip then N/2 else clamp(ceil(3.2/(max(1,ref)*B.pitch)),2,7)
-				for s=-half,if tip then half-1 else half do
+				local half=clamp(ceil(3.2/(max(1,ref)*B.pitch)),2,7)
+				for s=-half,half do
 					local j=(j0+s)%N
 					local addr=row+j*2
 					local r=B.original(x,j)
@@ -282,11 +302,21 @@ function B.stroke(t,path,level,scale)
 					local now=min(limit,r-buffer.readu16(d,addr)/unit)
 					local delta=(j0+s)*B.pitch-angle
 					local edge=max(0,abs(sin(delta))*now-1.5)
-					local target=if tip then max(0,now-depth) else (plane+edge*.85)/cos(delta)
+					-- The exposed end has no supporting wood in front of it.
+					-- Its deep cuts must stay within the blade, even when
+					-- the centre ray is already down to graphite. Interior
+					-- side strokes retain the original feathered shoulders.
+					if tip and edge>0 then continue end
+					local target=(plane+edge*.85)/cos(delta)
 					local amount=min(depth*1.5,now-target)
 					if amount<.5/unit then continue end
 					local new=min(ceil(unit*r),floor((r-now+amount)*unit+.5))
-					if not tip then new=min(new,sideCap(r,limit)) end
+					if not tip then new=min(new,sideCap(r,limit,cone))
+					elseif cone then
+						-- Keep a nondegenerate rim for picking until the last
+						-- sector is spent. Never erase the opposite side.
+						new=min(new,floor((r-.002)*unit))
+					end
 					if new<=buffer.readu16(d,addr) then continue end
 					buffer.writeu16(d,addr,new)
 					local after=max(0,r-new/unit)
@@ -297,14 +327,32 @@ function B.stroke(t,path,level,scale)
 					w+=max(0,min(now,layer)-max(after,B.core))
 					g+=max(0,min(now,B.core)-after)
 					lo=min(lo,x) hi=max(hi,x)
-					-- The advancing bevel cannot grant progress or shavings.
-					high=max(high,if tip and after<=.001 then 65535 else min(65534,floor(65535*(1-after/limit))))
+					if not cone then
+						high=max(high,if tip and after<=.001 then 65535 else min(65534,floor(65535*(1-after/limit))))
+					end
 				end
 				if high~=old then
 					buffer.writeu16(d,row+2*N,high)
 					steps+=(high-old)*(if x==0 or x==B.total then .5 else 1)
 				end
 			end
+		end
+	end
+	-- Score each touched cone ring once per packet. Do not equate
+	-- one deep notch with the loss of the opposite side.
+	for x=lo,min(hi,endX-1) do
+		local addr=2*(x*(N+1)+N)
+		local old=buffer.readu16(d,addr)
+		local sum,empty=0,x==t.front
+		for j=0,N-1 do
+			local r=B.radiusAt(t,x,j)
+			if r>.00225 then empty=false end
+			sum+=r/B.blank(t,x,j)
+		end
+		local high=if empty then 65535 else max(old,min(65534,floor(65535*(1-sum/N))))
+		if high~=old then
+			buffer.writeu16(d,addr,high)
+			steps+=(high-old)*(if x==0 or x==B.total then .5 else 1)
 		end
 	end
 	if hi>=0 and t.front<=B.total and B.progress(t,t.front)==1 then
@@ -318,7 +366,7 @@ function B.stroke(t,path,level,scale)
 		end
 		advance(t)
 		lo=min(lo,previous)
-		hi=min(B.total,max(hi,t.front+26))
+		hi=min(B.total,max(hi,t.front))
 	end
 	if hi>=0 and heights[t] then lo,hi=settle(t,lo,hi) end
 	local gain=steps/(65535*B.unit)

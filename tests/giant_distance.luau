@@ -131,51 +131,35 @@ end
 -- the point with it. Once the dent is full, even the blade edges stop.
 do
 	local t=B.fresh()
-	for _,x in {1,7,23,200,B.total-3} do
+	for _,x in {1,7,21,24,200,B.total-3} do
 		local path={pt(x),pt(x+3)}
-		for _=1,80 do B.stroke(t,path,maxLevel,1) end
+		for _=1,200 do B.stroke(t,path,maxLevel,1) end
 		assert(B.atLimit(t,pt(x+1)) and not B.atLimit(t,pt(0)))
 		noChange(t,path,maxLevel)
 		assert(B.progress(t,0)==0 and t.front==0)
 	end
 end
 
--- The cap itself accepts a tangential swipe, including when a stroke
--- starts on one side of the angular seam and ends on the other.
+local sweep=require("./rim")
 local function rub(level)
 	local t=B.fresh()
 	local a,b=pt(0,pi-.3),pt(0,-pi+.3)
 	near(B.travel(a,b,t),.45,1e-5)
 	noChange(t,{a,a},level)
-	for i=1,100 do
-		local gain,w,g,lo,_,paint=B.stroke(t,{a,b},level,1)
-		assert(lo==0 and gain>0 and w==0 and g>0 and paint==0)
+	local gain,w,g,lo,hi,paint=B.stroke(t,{a,b},level,1)
+	assert(lo==0 and hi==0 and gain>0 and w==0 and g>0 and paint==0)
+	assert(B.radiusAt(t,0,0)==B.original(0,0))
+	for i=0,300 do
+		sweep(t,level,i)
 		if t.front==1 then
 			noChange(t,{a,b},level)
-			print("Direct graphite tip swipes, level",level,i)
+			print("Direct graphite tip swipes, level",level,i+1)
 			return i
 		end
-		a,b=b,a
 	end
 	error("unreachable point")
 end
 assert(rub(0)>rub(maxLevel))
-
--- The actual first few studs have graphite only. Even the tiny end takes
--- several passes. The range is clamped at zero without wrapping to the tail.
-do
-	local t=B.fresh()
-	for n=1,200 do
-		local _,w,g,lo,_,paint = B.stroke(t,{pt(0),pt(3)},0,1)
-		assert(w==0 and paint==0 and g>0 and lo>=0)
-		if B.progress(t,0)==1 then
-			assert(n>1)
-			print("x=0 tip removed after",n,"short swipes")
-			break
-		end
-	end
-	assert(B.progress(t,0)==1 and B.progress(t,B.total)==0)
-end
 
 -- Follow the receding point to the last half-weight boundary. Long
 -- sweeps alternate direction but must always reach the moving tip.
@@ -184,10 +168,11 @@ do
 	local count,marks=0,0
 	for x=0,B.total-1 do
 		assert(t.front==x)
-		local a,b=pt(x),pt(math.min(x+10,B.total))
-		for _=1,80 do
+		local a,b=pt(x+.03),pt(math.min(x+10,B.total))
+		for i=0,350 do
 			local old=t.meters
-			local gain,w,g=B.stroke(t,{a,b},maxLevel,1)
+			local gain,w,g
+			if x<B.shoulder(t) then gain,w,g=sweep(t,maxLevel,i) else gain,w,g=B.stroke(t,{a,b},maxLevel,1) end
 			assert(t.meters>=old and t.meters<=B.length and w>=0 and g>=0)
 			near(t.meters-old,gain,.000002)
 			local passed=math.floor(t.meters/B.milestone)

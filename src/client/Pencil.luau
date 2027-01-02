@@ -372,7 +372,7 @@ local function surface(finish,editable)
 				local full=B.original(30,j)
 				loss[i]=B.blank(t,ax,j)-r
 				local coating=B.paintThickness-loss[i]
-				local sharp=B.cone(ax-t.front,j)-full
+				local sharp=B.cone(ax-t.origin,j)-full
 				margin[i]=if loss[i]==0 then sharp else math.min(sharp,coating)
 				if moved or radii[i]~=r then
 					radii[i]=r
@@ -483,7 +483,7 @@ return function(parent,finish)
 		local wanted={}
 		local function consider(k)
 			if k<0 or k>last or math.abs(k-middle)<2 then return end
-			local any,all=k*L<t.front+26 and (k+1)*L>=t.front,true
+			local any,all=k*L<B.shoulder(t) and (k+1)*L>=t.front,true
 			for x=k*L,(k+1)*L do
 				local q=B.progress(t,x)
 				if q>0 then any=true end
@@ -523,7 +523,7 @@ return function(parent,finish)
 		-- A foil inscription can never hover above a carved hollow.
 		for i,s in ipairs(stamps) do
 			local x=math.floor((middle-1)*L/60)*60+34+math.floor((i-1)/2)*60
-			local show=x+11<B.total and x-11>=t.front+22
+			local show=x+11<B.total and x-11>=math.max(t.front,t.origin+22)
 			if show then
 				for q=x-11,x+11 do if B.progress(t,q)>0 or B.axisAt(t,q)~=B.axis then show=false break end end
 			end
@@ -548,7 +548,9 @@ return function(parent,finish)
 		end
 		if not hit then return end
 		local x=math.clamp(hit.X,math.min(initial.front,B.total),B.total)
-		local theta=math.atan2(hit.Y-B.axisAt(initial,x),hit.Z)
+		if B.blocked(initial,x) then return end
+		local y=hit.Y-B.axisAt(initial,x)
+		local theta=math.atan2(y,hit.Z)
 		local p=P(x,theta)
 		if B.progress(initial,math.round(x))>=1 then return end
 		local radial=V(0,math.sin(theta),math.cos(theta))
@@ -557,6 +559,8 @@ return function(parent,finish)
 		-- longitudinal slope of the actual cut, including inside hollows.
 		local across=V(0,math.cos(theta),-math.sin(theta))
 		local r=B.sample(initial,x,theta)
+		-- An interior disk hit cannot carve the distant outside rim.
+		if x<=initial.front+.001 and y*y+hit.Z*hit.Z<math.max(0,r-.45)^2 then return end
 		local incline,first,finish=B.incline(initial,x)
 		local left,right=math.max(initial.front,first,x-.62),math.min(finish,x+.62)
 		local slope=if right>left then (B.sample(initial,right,theta)-B.sample(initial,left,theta))/(right-left) else 0

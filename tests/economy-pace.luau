@@ -10,6 +10,7 @@ local function noGold() return 1 end
 local function expected(q)
 	return E.value(q)+chance*(q.Wood*(E.prices.Gold-E.prices.Wood)+q.Paint*(E.prices.Gold-E.prices.Paint))
 end
+local sweep=require('./rim')
 local function run(level)
 	local stock,player=B.fresh(),E.new()
 	for k,spec in pairs(E.upgrades) do player.levels[k]=if level==0 then 0 else #spec.costs end
@@ -25,9 +26,11 @@ local function run(level)
 	math.randomseed(7157)
 	for x=0,B.total-1 do
 		assert(stock.front==x)
-		local a,b=point(x),point(math.min(x+10,B.total))
-		for _=1,80 do
-			local gain,w,g,lo,_,p=B.stroke(stock,{a,b},level,1)
+		local a,b=point(x+.03),point(math.min(x+10,B.total))
+		for i=0,350 do
+			local gain,w,g,lo,hi,p
+			if x<B.shoulder(stock) then gain,w,g,lo,hi,p=sweep(stock,level,i)
+			else gain,w,g,lo,hi,p=B.stroke(stock,{a,b},level,1) end
 			swipes+=1
 			if lo then
 				old+=42*gain+.35*(w+p+2*g)
@@ -60,7 +63,7 @@ local function run(level)
 	print(string.format("  old=%d  expected sales=%.2f  delta=%.3f%%  seeded sales=%d",math.floor(old),avg,(avg/old-1)*100,player.coins))
 	print(string.format("  seeded units: wood=%d  paint=%d  graphite=%d  gold=%d",actual.Wood,actual.Paint,actual.Graphite,actual.Gold))
 end
-print("1 km. Follow the tip, alternating sweeps up to 10 studs at 3/s per player. Ideal parallelism.")
+print("1 km. Carve the cone in arcs, then alternate side sweeps up to 10 studs at 3/s per player. Ideal parallelism.")
 print("Cutting time only. Full collection. 50 m bonuses excluded in both economies.")
 run(0)
 run(#B.power-1)

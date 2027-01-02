@@ -152,7 +152,7 @@ end
 -- blade on the actual graphite. A nearer body hit always takes priority.
 local function aimPoint(pixel,touch)
 	local x=state.front
-	if x>=B.total then return end
+	if x>=B.shoulder(state) then return end
 	local center=V(x,B.axisAt(state,x),0)
 	local eye=cam.CFrame.Position-center
 	if eye.Magnitude>146 then return end
@@ -164,8 +164,14 @@ local function aimPoint(pixel,touch)
 	local angle=if side.Magnitude>.15 then math.atan2(eye.Y,eye.Z) else math.pi/2
 	local tangent=V(0,math.cos(angle),-math.sin(angle))
 	local delta=cam.CFrame.RightVector*offset.X-cam.CFrame.UpVector*offset.Y
-	local turn=angle+.65*delta:Dot(tangent)
+	-- With the end facing the viewer the pointer can reach all
+	-- sides of the small disk, including the underside of the lead.
+	local turn=if eye.X< -side.Magnitude and offset.Magnitude>.08
+		then math.atan2(delta.Y,delta.Z) else angle+.65*delta:Dot(tangent)
 	local theta=math.atan2(math.sin(turn),math.cos(turn))
+	-- A blunt rim may still have one pencil-thin ridge. Only assist
+	-- the selected sector, never teleport across the exposed face.
+	if B.sample(state,x,theta)>.55 then return end
 	local p=P(x+.46*offset.Magnitude,theta)
 	local pos=B.contact(state,p)
 	local slope=B.sample(state,x+1,theta)-B.sample(state,x,theta)
@@ -190,7 +196,7 @@ local function put(p,pose,r)
 	contact=p frame=pose
 	if not p then return end
 	local original=B.blank(state,p.X,math.round(p.Y/B.pitch))
-	local allowed=if p.X<state.front+1 then original else math.min(B.sideDepth,original*.25)
+	local allowed=if p.X<state.front+1 or p.X<B.shoulder(state) then original else math.min(B.sideDepth,original*.25)
 	depth=math.clamp((original-r)/allowed,0,1)
 	black=r<=B.core+.02
 	paint=not black and original>=7.78 and original-r<B.paintThickness
@@ -380,7 +386,7 @@ run:BindToRenderStep("Sharpen",Enum.RenderPriority.Camera.Value+2,function(dt)
 			-- Solve last. Interpolating two safe poses can cut through a lip.
 			local placed,lift,support=sole:resolve(state,pose,level)
 			local capped=B.atLimit(state,contact)
-			local tip=if capped then V(state.front,B.axisAt(state,state.front),0) else nil
+			local tip=if capped then B.contact(state,P(state.front+.15,contact.Y)) else nil
 			hud:edge(if capped then tip elseif lift>.45 then support else nil,capped)
 			plane:step(placed,0,level,false)
 		else

@@ -86,20 +86,21 @@ assert(not a:save(player,owner,inv))
 first(a,pencil,owner)
 local stock=B.fresh()
 local v=vector.create
+local sweep=require('./rim')
 local function wearPoint(t)
 	local x=t.front
-	for i=1,100 do
-		B.stroke(t,{v(x,.52,0),v(x+3,.52,0)},0,1)
+	for i=0,300 do
+		sweep(t,0,i)
 		if t.front>x then break end
 	end
 	assert(t.front==x+1,"unable to sharpen the current point")
 end
 wearPoint(stock)
-local shaft={v(21,.42,0),v(28,.42,0)}
+local shaft={v(31,.42,0),v(38,.42,0)}
 for i=1,50 do B.stroke(stock,shaft,#B.power-1,1) end
 assert(stock.front==1 and stock.meters>0 and B.axisAt(stock,1)==B.axis)
-local radius=B.radiusAt(stock,23,2)
-assert(radius>0 and radius<B.blank(stock,23,2))
+local radius=B.radiusAt(stock,33,2)
+assert(radius>0 and radius<B.blank(stock,33,2))
 local saved=buffer.tostring(stock.depth)
 local front,meters=stock.front,stock.meters
 assert(a:save(pencil,owner,stock))
@@ -108,7 +109,8 @@ assert(a:release(pencil,owner,stock))
 buffer.fill(stock.depth,0,0)
 local loaded=read(b,pencil,owner)
 assert(buffer.tostring(loaded.depth)==saved and loaded.front==front and loaded.meters==meters)
-assert(B.radiusAt(loaded,23,2)==radius and B.axisAt(loaded,front)==B.axis)
+assert(loaded.origin==0 and B.radiusAt(loaded,1,3)==B.original(1,3))
+assert(B.radiusAt(loaded,33,2)==radius and B.axisAt(loaded,front)==B.axis)
 local gain,w,g,lo,hi,paint=B.stroke(loaded,shaft,#B.power-1,1)
 assert(gain==0 and w==0 and g==0 and paint==0 and not lo and not hi,"save reset the side limit")
 wearPoint(loaded)
@@ -116,6 +118,17 @@ assert(buffer.len(loaded.depth)==266474)
 assert(b:release(pencil,owner,loaded))
 meters=loaded.meters
 print("Restored worn tip, capped groove and profiles. Pencil bytes:",buffer.len(loaded.depth))
+
+-- A flat end must stay flat after a round trip, including at the mesh seam.
+local flat=B.fresh()
+local flatOwner=owner+3
+for _=1,B.shoulder(flat) do wearPoint(flat) end
+first(a,pencil,flatOwner)
+assert(a:release(pencil,flatOwner,flat))
+local face=read(b,pencil,flatOwner)
+assert(face.front==B.shoulder(face) and face.origin==0 and B.blocked(face,face.front))
+for j=0,B.sides-1 do assert(B.radiusAt(face,face.front,j)==B.original(30,j)) end
+assert(b:release(pencil,flatOwner,face))
 
 -- A through-cut in a legacy save moves its credited distance to the tip.
 -- Rejoining must leave the repaired pencil intact and its distance unchanged.

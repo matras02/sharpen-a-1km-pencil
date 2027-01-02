@@ -81,7 +81,8 @@ return function(B,E,adapter)
 		assert(math.abs(d.meters-distance/B.unit)<.00001)
 		local depth=buffer.create(bytes)
 		buffer.copy(depth,0,d.depth)
-		return {depth=depth,meters=d.meters}
+		local origin=if d.origin~=nil then int(d.origin,B.total) else nil
+		return {depth=depth,meters=d.meters,origin=origin}
 	end
 	-- Old versions could leave fully spent slices behind the live tip.
 	-- Only rebuild a broken pencil, after validating and copying the save.
@@ -98,6 +99,7 @@ return function(B,E,adapter)
 			ticks+=progress*(if x==0 or x==B.total then 1 else 2)
 		end
 		if not broken then return end
+		data.origin=nil
 		buffer.fill(data.depth,0,0)
 		for x=0,B.total-1 do
 			local weight=if x==0 then 1 else 2
@@ -123,6 +125,7 @@ return function(B,E,adapter)
 		if kind=="pencil" then
 			joinBrokenPoint(data)
 			B.prepare(data)
+			assert(data.origin<=data.front)
 		end
 		return data
 	end
