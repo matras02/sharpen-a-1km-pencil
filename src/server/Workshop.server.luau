@@ -167,7 +167,7 @@ local function validate(path,pos)
 		local surface=B.contact(state,v)
 		if not surface or not ((pos-surface).Magnitude<=B.reach) then return nil,"far" end
 		if i>1 then
-			local step=B.travel(path[i-1],v)
+			local step=B.travel(path[i-1],v,state)
 			if not (step>=0 and step<=12) then return end
 			distance+=step
 			if distance>26 then return end

@@ -163,15 +163,32 @@ return function(command)
 	local marker=mount("Bank",218,58,.5,1)
 	marker.Visible=false
 	marker.BackgroundTransparency=.1
-	caption(marker,"Расширь с этого края",8,0,202,35,17,center,amber,true)
+	local hint=caption(marker,"Расширь с этого края",8,0,202,35,17,center,amber,true)
 	caption(marker,"▼",0,30,218,25,19,center,amber,true)
-	function hud:edge(point)
+	function hud:edge(point,capped)
 		local cam=workspace.CurrentCamera
 		if not point then marker.Visible=false return end
 		local vp,visible=cam:WorldToScreenPoint(point)
+		if capped then
+			-- Keep the direction marker off the counters and progress meter.
+			-- The footer still gives instructions when the tip is offscreen.
+			local x,y=vp.X-gui.AbsolutePosition.X,vp.Y-gui.AbsolutePosition.Y
+			local half=marker.AbsoluteSize.X*.5
+			visible=visible and x>=half and x<=gui.AbsoluteSize.X-half
+				and y>1.3*marker.AbsoluteSize.Y+shop.AbsolutePosition.Y-gui.AbsolutePosition.Y+shop.AbsoluteSize.Y
+				and y<gui.AbsoluteSize.Y-layer.AbsoluteSize.Y*1.6
+		end
 		marker.Visible=visible
 		if visible then
-			marker.Position=UDim2.fromOffset(vp.X-gui.AbsolutePosition.X,vp.Y-gui.AbsolutePosition.Y)
+			hint.Text=if capped then "Точи здесь" else "Расширь с этого края"
+			-- The arrow floats clear of the graphite, even on a small screen.
+			marker.BackgroundTransparency=if capped then 1 else .1
+			hint.BackgroundTransparency=if capped then .15 else 1
+			hint.BackgroundColor3=ink
+			hint.Position=px(if capped then 49 else 8,0)
+			hint.Size=px(if capped then 120 else 202,35)
+			local gap=if capped then marker.AbsoluteSize.Y*.26 else 0
+			marker.Position=UDim2.fromOffset(vp.X-gui.AbsolutePosition.X,vp.Y-gui.AbsolutePosition.Y-gap)
 		end
 	end
 	local compact = false
@@ -262,12 +279,12 @@ return function(command)
 		level.Text="Сумка   "..digits(s.used).." / "..digits(s.capacity)
 		bagBar(s.used/s.capacity,if s.used>=s.capacity then Color3.fromHex("FF9276") else amber)
 		verb.Text=if s.used>=s.capacity then "СУМКА ПОЛНА   ›" else "ПРИЛАВКИ   ›"
-		material.Text=if s.graphite then "Грифель" elseif s.paint then "Лак" else "Кедр"
-		depth(s.layer,if s.graphite then pale else amber)
+		material.Text=if s.capped then "Дальше точи остриё" elseif s.graphite then "Грифель" elseif s.paint then "Лак" else "Кедр"
+		depth(if s.capped then 1 else s.layer,if s.graphite then pale else amber)
 		indicator.BackgroundTransparency=if cutting then 0 else .46
 		face.BackgroundTransparency=if cutting then .18 else .42
-		action.Text=if cutting then "Срез" else "По поверхности"
-		method.Text=if cutting then "Веди рубанок" else "ЛКМ + движение"
+		action.Text=if s.capped then "Предел" elseif cutting then "Срез" else "По поверхности"
+		method.Text=if s.capped then "Ямка готова" elseif cutting then "Веди рубанок" else "ЛКМ + движение"
 	end
 	return hud
 end

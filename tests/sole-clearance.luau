@@ -142,7 +142,7 @@ for _,x in {8,8.1,10,12.95,13,16,24,29} do
 	end
 end
 
--- A detached, narrow graphite point sits on the desk. A tilted plane
+-- Old saves can contain a detached graphite point. A tilted plane
 -- reaching across its gap must still clear the *higher* adjacent piece.
 for _,endX in {4,9,16,21,25} do
 	local offcut=B.fresh()
@@ -163,27 +163,32 @@ for _,j in {3,18} do
 	local t=B.fresh()
 	local a,b=V(43,j*B.pitch,0),V(53,j*B.pitch,0)
 	local _,raw,old=run(t,48,j,0,0)
+	local stopped=false
 	for pass=1,100 do
-		local gain=B.stroke(t,{a,b},0,1)
-		assert(gain>0)
+		local gain,w,g,lo,hi,paint=B.stroke(t,{a,b},0,1)
+		if not lo then
+			assert(gain==0 and w==0 and g==0 and paint==0 and not hi)
+			stopped=true
+			break
+		end
 		a,b=b,a
 		sole:dirty()
 		local replaced=sole:resolve(t,raw,0)
 		assert(replaced~=old,"stale support after surface changed")
 		old=replaced
-		if B.progress(t,48)==1 then break end
+		assert(B.progress(t,48)<1,"shaft split at the mesh seam")
 		for _,x in {42.5,44,47.9,48,50,53.5} do
-			if B.progress(t,math.floor(x))<1 and B.progress(t,math.ceil(x))<1 then
-				local lift,_,result=run(t,x,j,pass%6,0)
-				drift=max(drift,abs(result.Position.X-x))
-				if lift>realLift then
-					realLift=lift
-					peak=string.format("pass %d, angle %d, x %.2f => %.2f",pass,j,x,result.Position.X)
-				end
+			local lift,_,result=run(t,x,j,pass%6,0)
+			drift=max(drift,abs(result.Position.X-x))
+			if lift>realLift then
+				realLift=lift
+				peak=string.format("pass %d, angle %d, x %.2f => %.2f",pass,j,x,result.Position.X)
 			end
 		end
 	end
-	assert(B.progress(t,48)==1,"carving did not reach the core")
+	local depth=B.original(48,j)-B.radiusAt(t,48,j)
+	assert(stopped and depth>0 and depth<=B.sideDepth+1/4096,"side limit did not stop the blade")
+	for _,level in {0,#B.power-1} do run(t,48,j,level,0) end
 end
 print(string.format("Actual strokes: maximum lift %.3f studs (%s), worst axial drift %.3f",realLift,peak,drift))
 assert(drift<1.5,"the plane slid sideways past the target groove")

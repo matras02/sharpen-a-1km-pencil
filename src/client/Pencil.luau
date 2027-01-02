@@ -547,7 +547,7 @@ return function(parent,finish)
 			end
 		end
 		if not hit then return end
-		local x=math.clamp(hit.X,0,B.total)
+		local x=math.clamp(hit.X,math.min(initial.front,B.total),B.total)
 		local theta=math.atan2(hit.Y-B.axisAt(initial,x),hit.Z)
 		local p=P(x,theta)
 		if B.progress(initial,math.round(x))>=1 then return end
@@ -558,8 +558,8 @@ return function(parent,finish)
 		local across=V(0,math.cos(theta),-math.sin(theta))
 		local r=B.sample(initial,x,theta)
 		local incline,first,finish=B.incline(initial,x)
-		local left,right=math.max(first,x-.62),math.min(finish,x+.62)
-		local slope=(B.sample(initial,right,theta)-B.sample(initial,left,theta))/(right-left)
+		local left,right=math.max(initial.front,first,x-.62),math.min(finish,x+.62)
+		local slope=if right>left then (B.sample(initial,right,theta)-B.sample(initial,left,theta))/(right-left) else 0
 		local cross=(B.sample(initial,x,theta+.12)-B.sample(initial,x,theta-.12))/(.24*math.max(.9,r))
 		local side=radial-across*cross
 		local smooth=(side-V(slope+incline*side.Y,0,0)).Unit

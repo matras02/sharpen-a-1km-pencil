@@ -23,9 +23,10 @@ local function run(level)
 		end
 	end
 	math.randomseed(7157)
-	for x=0,B.total-10,10 do
-		local a,b=point(x),point(x+10)
-		for _=1,300 do
+	for x=0,B.total-1 do
+		assert(stock.front==x)
+		local a,b=point(x),point(math.min(x+10,B.total))
+		for _=1,80 do
 			local gain,w,g,lo,_,p=B.stroke(stock,{a,b},level,1)
 			swipes+=1
 			if lo then
@@ -41,14 +42,10 @@ local function run(level)
 					assert(L.collect(player,q)>0)
 				end
 			end
-			local done=true
-			for i=x,x+10 do
-				if B.progress(stock,i)<1 then done=false break end
-			end
-			if done then break end
+			if stock.front>x then break end
 			a,b=b,a
 		end
-		for i=x,x+10 do assert(B.progress(stock,i)==1) end
+		assert(B.progress(stock,x)==1)
 	end
 	sell()
 	assert(stock.meters==B.length and player.coins==E.value(actual))
@@ -63,7 +60,7 @@ local function run(level)
 	print(string.format("  old=%d  expected sales=%.2f  delta=%.3f%%  seeded sales=%d",math.floor(old),avg,(avg/old-1)*100,player.coins))
 	print(string.format("  seeded units: wood=%d  paint=%d  graphite=%d  gold=%d",actual.Wood,actual.Paint,actual.Graphite,actual.Gold))
 end
-print("1 km. 10-stud alternating sweeps at 3/s per player. Ideal parallelism.")
+print("1 km. Follow the tip, alternating sweeps up to 10 studs at 3/s per player. Ideal parallelism.")
 print("Cutting time only. Full collection. 50 m bonuses excluded in both economies.")
 run(0)
 run(#B.power-1)

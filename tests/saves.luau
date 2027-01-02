@@ -86,22 +86,74 @@ assert(not a:save(player,owner,inv))
 first(a,pencil,owner)
 local stock=B.fresh()
 local v=vector.create
-for i=1,19 do B.stroke(stock,{v(0,.52,0),v(9,.52,0)},0,1) end
-for i=1,50 do B.stroke(stock,{v(12,.42,0),v(19,.42,0)},2,1) end
-assert(stock.front>0 and stock.meters>0)
+local function wearPoint(t)
+	local x=t.front
+	for i=1,100 do
+		B.stroke(t,{v(x,.52,0),v(x+3,.52,0)},0,1)
+		if t.front>x then break end
+	end
+	assert(t.front==x+1,"unable to sharpen the current point")
+end
+wearPoint(stock)
+local shaft={v(21,.42,0),v(28,.42,0)}
+for i=1,50 do B.stroke(stock,shaft,#B.power-1,1) end
+assert(stock.front==1 and stock.meters>0 and B.axisAt(stock,1)==B.axis)
+local radius=B.radiusAt(stock,23,2)
+assert(radius>0 and radius<B.blank(stock,23,2))
 local saved=buffer.tostring(stock.depth)
 local front,meters=stock.front,stock.meters
-local y=B.axisAt(stock,10)
 assert(a:save(pencil,owner,stock))
 rejected(b,pencil,owner,"busy")
 assert(a:release(pencil,owner,stock))
 buffer.fill(stock.depth,0,0)
 local loaded=read(b,pencil,owner)
 assert(buffer.tostring(loaded.depth)==saved and loaded.front==front and loaded.meters==meters)
-assert(math.abs(B.axisAt(loaded,10)-y)<1e-6)
+assert(B.radiusAt(loaded,23,2)==radius and B.axisAt(loaded,front)==B.axis)
+local gain,w,g,lo,hi,paint=B.stroke(loaded,shaft,#B.power-1,1)
+assert(gain==0 and w==0 and g==0 and paint==0 and not lo and not hi,"save reset the side limit")
+wearPoint(loaded)
 assert(buffer.len(loaded.depth)==266474)
 assert(b:release(pencil,owner,loaded))
-print("Restored detached pencil and profiles. Pencil bytes:",buffer.len(loaded.depth))
+meters=loaded.meters
+print("Restored worn tip, capped groove and profiles. Pencil bytes:",buffer.len(loaded.depth))
+
+-- A through-cut in a legacy save moves its credited distance to the tip.
+-- Rejoining must leave the repaired pencil intact and its distance unchanged.
+local legacy=B.fresh()
+local gap=12
+buffer.writeu16(legacy.depth,2*(gap*(B.sides+1)+B.sides),65535)
+buffer.writeu16(legacy.depth,2*(gap*(B.sides+1)+3),math.ceil(B.original(gap,3)*4096))
+legacy.meters=1/B.unit
+local oldOwner=owner+1
+first(a,pencil,oldOwner)
+assert(a:release(pencil,oldOwner,legacy))
+local fragment=read(b,pencil,oldOwner)
+assert(fragment.front==1 and math.abs(B.progress(fragment,1)-.5)<1/65535)
+assert(math.abs(fragment.meters-legacy.meters)<.00001 and B.axisAt(fragment,1)==B.axis)
+for x=fragment.front,B.total do assert(B.progress(fragment,x)<1,"legacy hole survived") end
+for j=0,B.sides-1 do assert(B.radiusAt(fragment,gap,j)>0,"legacy crack survived") end
+local repaired=buffer.tostring(fragment.depth)
+assert(b:release(pencil,oldOwner,fragment))
+local rejoined=read(a,pencil,oldOwner)
+assert(rejoined.front==fragment.front and rejoined.meters==fragment.meters)
+assert(buffer.tostring(rejoined.depth)==repaired,"legacy fix was applied twice")
+wearPoint(rejoined)
+assert(a:release(pencil,oldOwner,rejoined))
+-- This combination leaves 65534/65535 on ring one after consolidation.
+-- Rounding the remaining radius below half a depth tick can strand the tip.
+local near=B.fresh()
+local almostOwner=oldOwner+1
+for x,ticks in {[0]=21845,[8]=21844,[gap]=65535} do
+	buffer.writeu16(near.depth,2*(x*(B.sides+1)+B.sides),ticks)
+end
+near.meters=(21845*.5+21844+65535)/(65535*B.unit)
+first(a,pencil,almostOwner)
+assert(a:release(pencil,almostOwner,near))
+local almost=read(b,pencil,almostOwner)
+assert(almost.front==1 and math.abs(almost.meters-near.meters)<.00001)
+wearPoint(almost)
+assert(b:release(pencil,almostOwner,almost))
+print("PASS: legacy hole repaired once, distance preserved, tip remains playable")
 
 -- A failed load never grants default data permission to save. Reject damaged
 -- records and unknown versions without even claiming a lock.

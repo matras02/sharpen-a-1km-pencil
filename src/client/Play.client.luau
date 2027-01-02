@@ -145,11 +145,41 @@ local function updateHud()
 	end
 	hud:update({direction=direction,meters=state.meters,layer=depth or 0,coins=coins,level=level,
 		used=E.count(account.inventory),capacity=E.effect(account,"Bag"),distance=distance,graphite=black,paint=paint,
-		done=state.meters>=B.length},far,frame~=nil and held~=nil)
+		capped=contact~=nil and B.atLimit(state,contact),done=state.meters>=B.length},far,frame~=nil and held~=nil)
 end
-local function sample(pixel)
+-- The .105-stud graphite disk can be narrower than a pixel. Map short
+-- drags around its projection onto the very first half stud. Keep the
+-- blade on the actual graphite. A nearer body hit always takes priority.
+local function aimPoint(pixel,touch)
+	local x=state.front
+	if x>=B.total then return end
+	local center=V(x,B.axisAt(state,x),0)
+	local eye=cam.CFrame.Position-center
+	if eye.Magnitude>146 then return end
+	local v,visible=cam:WorldToViewportPoint(center)
+	if not visible then return end
+	local offset=(pixel-P(v.X,v.Y))/(if touch then 22 else 12)
+	if offset.Magnitude>1 then return end
+	local side=V(0,eye.Y,eye.Z)
+	local angle=if side.Magnitude>.15 then math.atan2(eye.Y,eye.Z) else math.pi/2
+	local tangent=V(0,math.cos(angle),-math.sin(angle))
+	local delta=cam.CFrame.RightVector*offset.X-cam.CFrame.UpVector*offset.Y
+	local turn=angle+.65*delta:Dot(tangent)
+	local theta=math.atan2(math.sin(turn),math.cos(turn))
+	local p=P(x+.46*offset.Magnitude,theta)
+	local pos=B.contact(state,p)
+	local slope=B.sample(state,x+1,theta)-B.sample(state,x,theta)
+	local up=V(-slope,math.sin(theta),math.cos(theta)).Unit
+	local forward=(V(1,0,0)-up*up.X).Unit
+	return p,CFrame.fromMatrix(pos,forward,up),B.sample(state,p.X,theta)
+end
+local function sample(pixel,touch)
 	local ray=cam:ViewportPointToRay(pixel.X,pixel.Y)
 	local p,pose,r=pencil:pick(ray)
+	if not p or p.X<=state.front+.55 then
+		local point,cf,radius=aimPoint(pixel,touch or (held and held.UserInputType==Enum.UserInputType.Touch))
+		if point then p,pose,r=point,cf,radius end
+	end
 	tooFar=nil
 	if not p then return end
 	local gap=(root.Position-pose.Position).Magnitude
@@ -160,15 +190,17 @@ local function put(p,pose,r)
 	contact=p frame=pose
 	if not p then return end
 	local original=B.blank(state,p.X,math.round(p.Y/B.pitch))
-	depth=math.clamp(1-r/original,0,1)
+	local allowed=if p.X<state.front+1 then original else math.min(B.sideDepth,original*.25)
+	depth=math.clamp((original-r)/allowed,0,1)
 	black=r<=B.core+.02
-	paint=not black and original>=7.78 and depth<.003
+	paint=not black and original>=7.78 and original-r<B.paintThickness
 end
 local function moveTo(px)
 	if not root or not state or not held then return end
 	local from=aim or px
 	aim=px
-	local count=math.clamp(math.ceil((from-px).Magnitude/18),1,24)
+	local spacing=if math.abs(root.Position.X-state.front)<B.reach then 9 else 18
+	local count=math.clamp(math.ceil((from-px).Magnitude/spacing),1,48)
 	for i=1,count do
 		local pixel=from:Lerp(px,i/count)
 		local p,pose,r=sample(pixel)
@@ -182,9 +214,10 @@ local function moveTo(px)
 			continue
 		end
 		if (pixel-pixelAnchor).Magnitude<1.6 then continue end
-		local step=B.travel(previousPoint,p)
+		local step=B.travel(previousPoint,p,state)
 		if step<.04 then continue end
-		if step>11.8 or math.abs(math.atan2(math.sin(p.Y-previousPoint.Y),math.cos(p.Y-previousPoint.Y)))>1.3 then
+		local atPoint=math.max(previousPoint.X,p.X)<state.front+1
+		if step>11.8 or (not atPoint and math.abs(math.atan2(math.sin(p.Y-previousPoint.Y),math.cos(p.Y-previousPoint.Y)))>1.3) then
 			resetTrace()
 		else
 			if #path>=12 or pathLength+step>25.5 then flush() end
@@ -210,7 +243,7 @@ input.InputBegan:Connect(function(i,used)
 	local pos=pixel(i)
 	if touch and pos.X<cam.ViewportSize.X*.42 and pos.Y>cam.ViewportSize.Y*.57 then return end
 	if market:input(pos,pencil) or state.meters>=B.length then return end
-	if not sample(pos) then
+	if not sample(pos,touch) then
 		if tooFar then hud:notice("Подойди ближе к месту среза") tooFar=nil end
 		if touch then return end
 	end
@@ -332,7 +365,7 @@ run:BindToRenderStep("Sharpen",Enum.RenderPriority.Camera.Value+2,function(dt)
 			if previousPoint and p then
 				if pixelAnchor==aim then previousPoint=p
 				else
-					local anchor=pencil:pick(cam:ViewportPointToRay(pixelAnchor.X,pixelAnchor.Y))
+					local anchor=sample(pixelAnchor)
 					if anchor then previousPoint=anchor else resetTrace() end
 				end
 			end
@@ -346,7 +379,9 @@ run:BindToRenderStep("Sharpen",Enum.RenderPriority.Camera.Value+2,function(dt)
 			lastPose=pose
 			-- Solve last. Interpolating two safe poses can cut through a lip.
 			local placed,lift,support=sole:resolve(state,pose,level)
-			hud:edge(if lift>.45 then support else nil)
+			local capped=B.atLimit(state,contact)
+			local tip=if capped then V(state.front,B.axisAt(state,state.front),0) else nil
+			hud:edge(if capped then tip elseif lift>.45 then support else nil,capped)
 			plane:step(placed,0,level,false)
 		else
 			lastPose=nil hud:edge(nil)

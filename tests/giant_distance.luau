@@ -127,38 +127,39 @@ do
 	assert(buffer.tostring(a.depth)==buffer.tostring(b.depth) and a.meters==b.meters)
 end
 
--- Alternating ten-stud strokes, one counted swipe per direction. Compare
--- the centre of a body pass with x=2 at the point, at three swipes/sec.
-local function through(x,start,level)
-	local t = B.fresh()
-	local a,b = pt(start),pt(start+10)
-	local last = B.sample(t,x,front)
-	local firstLead
-	for pass=1,300 do
-		local previous = t.meters
-		local gain,w,g = B.stroke(t,{a,b},level,1)
-		assert(gain>0 and t.meters>previous and t.meters<=B.length)
-		if pass==1 and x>22 then assert(w>0 and g==0) end
-		local r=B.sample(t,x,front)
-		if r<=B.core and not firstLead then firstLead=pass end
-		assert(r<last and r>=0)
-		if B.progress(t,x)==1 then
-			assert(g>0 and firstLead and (x<=5 or firstLead<pass))
-			for j=0,B.sides-1 do assert(B.radiusAt(t,x,j)==0) end
-			B.stroke(t,{pt(x-.2),pt(x+.2)},level,1)
-			assert(B.progress(t,x)==1 and B.sample(t,x,front)==0)
-			print(string.format("x=%d level=%d: graphite by pass %d, severed on %d (%.2f s at 3/s)",
-				x,level,firstLead,pass,pass/3))
-			return pass
+-- A stroke elsewhere, including just beyond the end face, cannot take
+-- the point with it. Once the dent is full, even the blade edges stop.
+do
+	local t=B.fresh()
+	for _,x in {1,7,23,200,B.total-3} do
+		local path={pt(x),pt(x+3)}
+		for _=1,80 do B.stroke(t,path,maxLevel,1) end
+		assert(B.atLimit(t,pt(x+1)) and not B.atLimit(t,pt(0)))
+		noChange(t,path,maxLevel)
+		assert(B.progress(t,0)==0 and t.front==0)
+	end
+end
+
+-- The cap itself accepts a tangential swipe, including when a stroke
+-- starts on one side of the angular seam and ends on the other.
+local function rub(level)
+	local t=B.fresh()
+	local a,b=pt(0,pi-.3),pt(0,-pi+.3)
+	near(B.travel(a,b,t),.45,1e-5)
+	noChange(t,{a,a},level)
+	for i=1,100 do
+		local gain,w,g,lo,_,paint=B.stroke(t,{a,b},level,1)
+		assert(lo==0 and gain>0 and w==0 and g>0 and paint==0)
+		if t.front==1 then
+			noChange(t,{a,b},level)
+			print("Direct graphite tip swipes, level",level,i)
+			return i
 		end
-		last=r
 		a,b=b,a
 	end
-	error("unreachable centre")
+	error("unreachable point")
 end
-local base,top = through(200,195,0),through(200,195,maxLevel)
-local fine,fastFine = through(2,0,0),through(2,0,maxLevel)
-assert(base>top and fine>fastFine and fine<base)
+assert(rub(0)>rub(maxLevel))
 
 -- The actual first few studs have graphite only. Even the tiny end takes
 -- several passes. The range is clamped at zero without wrapping to the tail.
@@ -176,14 +177,15 @@ do
 	assert(B.progress(t,0)==1 and B.progress(t,B.total)==0)
 end
 
--- Cover the whole kilometre through the public stroke operation. Complete
--- a section at a time; each next section overlaps its predecessor's edge.
+-- Follow the receding point to the last half-weight boundary. Long
+-- sweeps alternate direction but must always reach the moving tip.
 do
 	local t=B.fresh()
 	local count,marks=0,0
-	for x=0,B.total-10,10 do
-		local a,b=pt(x),pt(x+10)
-		for _=1,300 do
+	for x=0,B.total-1 do
+		assert(t.front==x)
+		local a,b=pt(x),pt(math.min(x+10,B.total))
+		for _=1,80 do
 			local old=t.meters
 			local gain,w,g=B.stroke(t,{a,b},maxLevel,1)
 			assert(t.meters>=old and t.meters<=B.length and w>=0 and g>=0)
@@ -192,16 +194,12 @@ do
 			assert(passed==marks or passed==marks+1)
 			marks=passed
 			count+=1
-			local done=true
-			for i=x,x+10 do
-				if B.progress(t,i)<1 then done=false break end
-			end
-			if done then break end
+			if t.front>x then break end
 			a,b=b,a
 		end
-		for i=x,x+10 do assert(B.progress(t,i)==1) end
+		assert(B.progress(t,x)==1)
 	end
-	assert(t.meters==B.length and marks==B.length/B.milestone)
+	assert(t.front==B.total+1 and t.meters==B.length and marks==B.length/B.milestone)
 	noChange(t,{pt(0),pt(10)})
 	noChange(t,{pt(B.total-10),pt(B.total)},maxLevel)
 	print("Complete stock:",t.meters,"m,",count,"swipes,",marks,"milestones")

@@ -83,10 +83,45 @@ return function(B,E,adapter)
 		buffer.copy(depth,0,d.depth)
 		return {depth=depth,meters=d.meters}
 	end
+	-- Old versions could leave fully spent slices behind the live tip.
+	-- Only rebuild a broken pencil, after validating and copying the save.
+	-- Carry the exact weighted ring credits forward, including both half
+	-- ends. This never grants drops or replays milestone awards.
+	local function joinBrokenPoint(data)
+		local stride=(B.sides+1)*2
+		local function offset(x) return x*stride+B.sides*2 end
+		local live,broken=false,false
+		local ticks=0
+		for x=0,B.total do
+			local progress=buffer.readu16(data.depth,offset(x))
+			if progress<65535 then live=true elseif live then broken=true end
+			ticks+=progress*(if x==0 or x==B.total then 1 else 2)
+		end
+		if not broken then return end
+		buffer.fill(data.depth,0,0)
+		for x=0,B.total-1 do
+			local weight=if x==0 then 1 else 2
+			-- Keep the final span selectable until it is consumed.
+			local cap=if x==B.total-1 then 65534 else 65535
+			local q=math.min(cap,math.floor(ticks/weight))
+			buffer.writeu16(data.depth,offset(x),q)
+			ticks-=q*weight
+			if q<65535 then
+				-- Even one remaining credit needs a visible, cuttable face.
+				local r=math.max(.004,B.original(0,0)*(1-q/65535))
+				for j=0,B.sides-1 do
+					buffer.writeu16(data.depth,stride*x+j*2,math.floor((B.original(x,j)-r)*4096))
+				end
+				break
+			end
+		end
+		buffer.writeu16(data.depth,offset(B.total),math.min(ticks,65534))
+	end
+
 	local function decode(kind,payload)
 		local data=snapshot(kind,payload)
 		if kind=="pencil" then
-			data.front=0
+			joinBrokenPoint(data)
 			B.prepare(data)
 		end
 		return data
